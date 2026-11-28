@@ -13,6 +13,15 @@ import {createWorkerRepository} from '../server/lesson-upload/supabase-worker';
 import {SupabaseHomeworkRepository} from '../server/btvn/supabase-repository';
 const {PGlite}=process.env.MTM_PGLITE_MODULE?await import(pathToFileURL(process.env.MTM_PGLITE_MODULE).href):await import('@electric-sql/pglite');
 const db=new PGlite(),root=process.env.MTM_ROOT!;let checks=0;
+// Use the previous/current Monday in the same timezone as the production guard.
+// Both lessons stay in its +/-31-day window and the first lesson has opened.
+const {rows:[dates]}=await db.query<{lesson_date:string,next_lesson_date:string,dashboard_to:string}>(`with anchor as (
+ select date_trunc('week',clock_timestamp() at time zone 'Asia/Ho_Chi_Minh')::date-7 d
+) select to_char(d,'YYYY-MM-DD') lesson_date,to_char(d+7,'YYYY-MM-DD') next_lesson_date,
+ to_char(d+13,'YYYY-MM-DD') dashboard_to from anchor`);
+const lessonDate=dates.lesson_date,nextLessonDate=dates.next_lesson_date,dashboardTo=dates.dashboard_to;
+const expectedOpensAt=new Date(`${lessonDate}T19:30:00+07:00`).toISOString();
+const expectedDueAt=new Date(`${nextLessonDate}T17:00:00+07:00`);
 await db.exec(`create role anon;create role authenticated;create role service_role bypassrls;create role authenticator;
 create schema auth;create table auth.users(id uuid primary key);
 create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
@@ -61,7 +70,7 @@ async function role(role:string,uid:string|undefined,fn:(tx:any)=>Promise<any>){
 async function call(name:string,args:Record<string,unknown>,roleName='service_role',uid?:string){return role(roleName,uid,async(tx:any)=>(await tx.query(`select public.${name}(${Object.keys(args).map((k,i)=>k+' => $'+(i+1)).join(',')}) result`,Object.values(args))).rows[0].result);}
 const sourcePath=teacher+'/44444444-4444-4444-8444-444444444444/homework.pdf';
 await role('authenticated',teacher,tx=>tx.query("insert into storage.objects(bucket_id,name,metadata) values('mtm-lesson-private',$1,'{\"mimetype\":\"application/pdf\",\"size\":1000}')",[sourcePath]));
-const upload=await call('mtm_lesson_upload_api',{p:{action:'create',class_ids:[cid],lesson_date:'2026-10-26',teacher_key:'thaytai',title:'Synthetic production integration',task_scope:'Câu 1–3',homework_path:sourcePath,answer_text:'1D; ĐS: Đ S Đ S; TLN:2.5'}},'authenticated',teacher);checks++;
+const upload=await call('mtm_lesson_upload_api',{p:{action:'create',class_ids:[cid],lesson_date:lessonDate,teacher_key:'thaytai',title:'Synthetic production integration',task_scope:'Câu 1–3',homework_path:sourcePath,answer_text:'1D; ĐS: Đ S Đ S; TLN:2.5'}},'authenticated',teacher);checks++;
 const fixture=pipelineFixture(),stored=new Map<string,Uint8Array>();let rpcError:any=null;
 const client={async rpc(name:string,args:Record<string,unknown>){try{return {data:await call(name==='mtm_btvn_read'?'mtm_btvn_read_scoped100':name,args),error:null};}catch(error:any){rpcError={code:error.code,message:error.message};return {data:null,error:rpcError};}},storage:{from(bucket:string){return {async upload(path:string,bytes:Uint8Array,opts:any){try{await role('service_role',undefined,tx=>tx.query('insert into storage.objects(bucket_id,name,metadata) values($1,$2,$3)',[bucket,path,JSON.stringify({mimetype:opts.contentType,size:bytes.length})]));stored.set(path,bytes);return {error:null};}catch(error:any){return {error};}},async download(path:string){const bytes=stored.get(path);return bytes?{data:new Blob([bytes]),error:null}:{data:null,error:{message:'Missing fixture'}};}};}}};
 const pipeline:Pipeline={extractor:{provider:'codex',model:'synthetic-codex'},async read(){return {sourceVersion:'c'.repeat(64),questions:reviewQuestions(fixture.exam),teacherSlots:expectedSlots(fixture.exam),privateAnswerHashes:['e'.repeat(64)]};},async build(){return {exam:fixture.exam,assets:fixture.assets};},async review(input){assert(!JSON.stringify(input).includes('expected'));return {provider:'grok',model:'synthetic-grok',receipt_hash:'d'.repeat(64),slots:fixture.verification.slots};},async materials(){return {handoutUrl:null,materialUrl:null};}};
@@ -72,14 +81,14 @@ const row=(await db.query('select * from mtm_hw_private.lesson_uploads where id=
 assert.equal((await db.query("select count(*) n from mtm_hw_private.lesson_upload_steps where upload_id=$1 and status='xong'",[upload.upload_id])).rows[0].n,6);checks++;
 const lessonCode=row.checkpoint.publish_receipts[cid].lesson_code;
 const published=(await db.query('select * from mtm_hw_private.btvn_lessons where code=$1',[lessonCode])).rows[0];assert.equal(published.active,true);assert.equal(published.publish_status,'da_dang');assert.equal(published.verification.provider,'grok');checks++;
-assert.equal(new Date(published.material.classOpensAt['2K10 9+']).toISOString(),'2026-10-26T12:30:00.000Z');checks++;
+assert.equal(new Date(published.material.classOpensAt['2K10 9+']).toISOString(),expectedOpensAt);checks++;
 assert.equal(stored.size,1);assert(![...stored.keys()].some(k=>k.includes('answer')));checks++;
-const precommit=(await db.query('select * from integration_precommit_due where code=$1',[lessonCode])).rows[0];assert.equal(precommit.has_capability,true);assert.equal(precommit.has_receipt,false);assert.equal(precommit.due.toISOString(),'2026-11-02T10:00:00.000Z');checks++;
+const precommit=(await db.query('select * from integration_precommit_due where code=$1',[lessonCode])).rows[0];assert.equal(precommit.has_capability,true);assert.equal(precommit.has_receipt,false);assert.equal(precommit.due.toISOString(),expectedDueAt.toISOString());checks++;
 const token='f'.repeat(64);await db.query("insert into mtm_hw_private.btvn_identity_sessions values(mtm_hw_private.token_digest('btvn-identity',$1),$2,clock_timestamp()+interval '1 hour',null)",[token,sid]);
 const studentRepo=new SupabaseHomeworkRepository(client,async()=>({}),Date.now,async(path:string)=>{assert(stored.has(path));return 'https://fixture.invalid/'+path+'?token=fixture';});
 const student=await studentRepo.call(token,'state',lessonCode);assert.equal(student.lessonCode,lessonCode);assert(student.exam);assert.equal(student.lessons?.length,1);checks++;
 const studentJson=JSON.stringify(student);assert(!studentJson.includes('answer_text'));assert(!studentJson.includes('answer_path'));assert(!studentJson.includes(sourcePath));assert(!studentJson.includes('acceptedAnswers'));assert(!studentJson.includes('"answer":"D"'));checks++;
-assert.equal(student.dueAt,new Date('2026-11-02T10:00:00Z').getTime());checks++;
+assert.equal(student.dueAt,expectedDueAt.getTime());checks++;
 for(const r of ['anon','authenticated']){await assert.rejects(()=>role(r,undefined,tx=>tx.exec('select answer_text,answer_path from mtm_hw_private.lesson_uploads')));checks++;}
 await assert.rejects(()=>studentRepo.call('0'.repeat(64),'state',lessonCode));checks++;
 const repeated=await runUploadOnce(createWorkerRepository(client),pipeline,state,'synthetic-worker');assert.equal(repeated.status,'idle');checks++;
@@ -91,7 +100,7 @@ await role('mtm_btvn_publisher',undefined,tx=>tx.query("insert into storage.obje
 const qaSource=owner+'/44444444-4444-4444-8444-444444444444/homework.pdf';
 await role('authenticated',owner,tx=>tx.query("insert into storage.objects(bucket_id,name,metadata) values('mtm-lesson-private',$1,'{\"mimetype\":\"application/pdf\",\"size\":1000}')",[qaSource]));
 let qaCurrentCode='';const qaCodes:string[]=[];
-for(const date of ['2026-10-26','2026-11-02']){
+for(const date of [lessonDate,nextLessonDate]){
  const qaUpload=await call('mtm_lesson_upload_api',{p:{action:'create',class_ids:[cid],lesson_date:date,teacher_key:'thaytai',title:'QA fixture only',task_scope:'Câu 1–3',homework_path:qaSource,answer_text:'fixture',is_test:true}},'authenticated',owner);
  const qaRun=await runUploadOnce(createWorkerRepository(client,{isTest:true}),pipeline,state,'qa-fixture');assert.equal(qaRun.status,'complete',JSON.stringify({qaRun,rpcError}));checks++;
  const qaRow=(await db.query('select * from mtm_hw_private.lesson_uploads where id=$1',[qaUpload.upload_id])).rows[0];
@@ -101,9 +110,9 @@ for(const date of ['2026-10-26','2026-11-02']){
 }
 assert.equal((await db.query('select active from mtm_hw_private.btvn_lessons where code=$1',[lessonCode])).rows[0].active,true);checks++;
 assert.equal((await studentRepo.call(token,'state',lessonCode)).lessons?.length,1);checks++;
-const prodDashboard=await call('mtm_lesson_upload_api',{p:{action:'dashboard',from:'2026-10-26',to:'2026-11-08'}},'authenticated',owner);
+const prodDashboard=await call('mtm_lesson_upload_api',{p:{action:'dashboard',from:lessonDate,to:dashboardTo}},'authenticated',owner);
 assert.equal(prodDashboard.uploads.length,1);assert.equal(prodDashboard.uploads[0].id,upload.upload_id);checks++;
-const qaDashboard=await call('mtm_lesson_upload_api',{p:{action:'dashboard',from:'2026-10-26',to:'2026-11-08',is_test:true}},'authenticated',owner);assert.equal(qaDashboard.uploads.length,2);checks++;
+const qaDashboard=await call('mtm_lesson_upload_api',{p:{action:'dashboard',from:lessonDate,to:dashboardTo,is_test:true}},'authenticated',owner);assert.equal(qaDashboard.uploads.length,2);checks++;
 await assert.rejects(()=>studentRepo.call(token,'state',qaCurrentCode));checks++;
 const qaStudent='33333333-3333-4333-8333-333333333334',qaToken='e'.repeat(64);
 await db.query("insert into mtm_hw_private.students(id,owner_id,class_id,full_name,school,school_class,public_alias,is_test) values($1,$2,$3,'QA giả local','Trường giả','11 giả','MTM-000000000002',true)",[qaStudent,owner,cid]);
@@ -111,14 +120,14 @@ await db.query("insert into mtm_hw_private.btvn_identity_sessions values(mtm_hw_
 assert.equal((await studentRepo.call(qaToken,'state',qaCodes[0])).exam!==null,true);checks++;
 await assert.rejects(()=>studentRepo.call(qaToken,'state',lessonCode));checks++;
 for(const code of [lessonCode,qaCurrentCode])await assert.rejects(()=>role('mtm_btvn_publisher',undefined,async(tx:any)=>{await tx.query("select set_config('mtm.lesson_upload_publish',$1,true)",[code.replace('web-','')]);return tx.query("select public.mtm_btvn_pipeline('update_material',$1)",[JSON.stringify({lesson_key:code,material:{title:'forged GUC'}})]);}),/WEB_PUBLISH_CAPABILITY_REQUIRED/);checks++;
-assert.equal((await call('mtm_lesson_upload_api',{p:{action:'sheet_precedence',class_id:cid,lesson_date:'2026-11-02'}})).web_wins,false);checks++;
-await assert.rejects(()=>call('mtm_lesson_upload_api',{p:{action:'create',class_ids:[cid],lesson_date:'2026-11-02',teacher_key:'thaytai',title:'Forged QA',task_scope:'fixture',homework_path:sourcePath,answer_text:'fixture',is_test:true}},'authenticated',teacher));checks++;
+assert.equal((await call('mtm_lesson_upload_api',{p:{action:'sheet_precedence',class_id:cid,lesson_date:nextLessonDate}})).web_wins,false);checks++;
+await assert.rejects(()=>call('mtm_lesson_upload_api',{p:{action:'create',class_ids:[cid],lesson_date:nextLessonDate,teacher_key:'thaytai',title:'Forged QA',task_scope:'fixture',homework_path:sourcePath,answer_text:'fixture',is_test:true}},'authenticated',teacher));checks++;
 // Video-first remains queued until a real sheet lesson exists; a newer QA lesson
 // for the same class/date must not satisfy or receive the production attachment.
-const videoUpload=await call('mtm_lesson_upload_api',{p:{action:'create',class_ids:[cid],lesson_date:'2026-11-02',teacher_key:'thaytai',title:'Video-first fixture',video_url:'https://youtu.be/abcdefghijk'}},'authenticated',teacher);
+const videoUpload=await call('mtm_lesson_upload_api',{p:{action:'create',class_ids:[cid],lesson_date:nextLessonDate,teacher_key:'thaytai',title:'Video-first fixture',video_url:'https://youtu.be/abcdefghijk'}},'authenticated',teacher);
 assert.equal((await runUploadOnce(createWorkerRepository(client),pipeline,state,'video-fixture')).status,'idle');checks++;
-assert.equal((await call('mtm_lesson_upload_api',{p:{action:'sheet_precedence',class_id:cid,lesson_date:'2026-11-02'}})).web_wins,false);checks++;
-const sheet=pipelineFixture();sheet.lesson_key='sheet-materials-fixture';sheet.material={...sheet.material,lessonCode:sheet.lesson_key,classNames:['2K10 9+'],date:'2026-11-02',classDates:{'2K10 9+':'2026-11-02'}} as any;
+assert.equal((await call('mtm_lesson_upload_api',{p:{action:'sheet_precedence',class_id:cid,lesson_date:nextLessonDate}})).web_wins,false);checks++;
+const sheet=pipelineFixture();sheet.lesson_key='sheet-materials-fixture';sheet.material={...sheet.material,lessonCode:sheet.lesson_key,classNames:['2K10 9+'],date:nextLessonDate,classDates:{'2K10 9+':nextLessonDate}} as any;
 const secret='fixture-publish-secret-'.repeat(3);
 const sheetHandler=createBtvnPublishHandler({async rpc(action,payload){return call('mtm_btvn_pipeline',{p_action:action,p_payload:payload},'mtm_btvn_publisher');},async upload(path,bytes,type){await role('mtm_btvn_publisher',undefined,tx=>tx.query('insert into storage.objects(bucket_id,name,metadata) values($1,$2,$3)',['mtm-btvn',path,JSON.stringify({mimetype:type,size:bytes.length})]));stored.set(path,bytes);}},secret);
 const sheetResponse=await sheetHandler(new Request('https://fixture.invalid',{method:'POST',headers:{'X-MTM-Publish-Secret':secret},body:JSON.stringify(sheet)}));assert.equal(sheetResponse.status,200);assert.equal((await sheetResponse.json()).status,'da_dang');checks++;
@@ -149,7 +158,7 @@ await call('mtm_lesson_upload_api',{p:{action:'worker_web_precedence',enabled:tr
 // Mixed-class fallback preserves the unrelated class instead of skipping its
 // homework because another class/date is owned by a teacher's web upload.
 await db.query('update mtm_hw_private.btvn_publish_scope set class_ids=$1',[[cid,unrelatedClass]]);
-const mixed=pipelineFixture();mixed.lesson_key='sheet-mixed-classes-fixture';mixed.material={...mixed.material,lessonCode:mixed.lesson_key,classNames:['2K10 9+','2K11 fixture'],date:'2026-10-26',classDates:{'2K10 9+':'2026-10-26','2K11 fixture':'2026-10-26'}} as any;
+const mixed=pipelineFixture();mixed.lesson_key='sheet-mixed-classes-fixture';mixed.material={...mixed.material,lessonCode:mixed.lesson_key,classNames:['2K10 9+','2K11 fixture'],date:lessonDate,classDates:{'2K10 9+':lessonDate,'2K11 fixture':lessonDate}} as any;
 const mixedResponse=await sheetHandler(new Request('https://fixture.invalid',{method:'POST',headers:{'X-MTM-Publish-Secret':secret},body:JSON.stringify(mixed)}));assert.equal(mixedResponse.status,200);
 const mixedResult=await mixedResponse.json();assert.equal(mixedResult.status,'da_dang');assert.deepEqual(mixedResult.excluded_web_classes,['2K10 9+']);checks++;
 const mixedRow=(await db.query('select class_ids,material from mtm_hw_private.btvn_lessons where code=$1',[mixed.lesson_key])).rows[0];assert.deepEqual(mixedRow.class_ids,[unrelatedClass]);assert.deepEqual(mixedRow.material.classNames,['2K11 fixture']);assert.deepEqual(Object.keys(mixedRow.material.classDates),['2K11 fixture']);checks++;
