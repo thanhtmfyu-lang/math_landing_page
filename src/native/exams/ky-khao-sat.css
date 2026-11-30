@@ -14,3 +14,12 @@
 .ks-sbd strong{font:700 26px/1.1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.04em;color:var(--hsa-navy)}
 @media (max-width:900px){.ks-layout{grid-template-columns:1fr}}
 @media (max-width:560px){.ks-rules div{grid-template-columns:1fr;gap:4px}}
+/* 30/11 thử điện thoại: nút nhảy tới form, form lên trước thể lệ trên màn hẹp, "Lớp 12" không xuống dòng ở 320px. */
+.ks-jump{margin-top:14px}
+.ks-done:focus{outline:3px solid var(--hsa-yellow);outline-offset:2px}
+.ks-form,.ks-done{scroll-margin-top:84px}
+.ks-form .hsa-grades>div{flex-wrap:nowrap}
+.ks-form .hsa-grade{white-space:nowrap;padding:8px 6px;gap:4px;flex:1 1 0;min-width:0;justify-content:center;font-size:13.5px}
+@media (max-width:900px){.ks-form,.ks-done{order:-1}}
+.mtm-contact-dock button.mtm-contact-register{display:flex;align-items:center;gap:7px;padding:11px 12px;min-height:44px;border:0;border-radius:10px;font:600 12px/1.5 inherit;font-family:inherit;color:white;background:transparent;cursor:pointer}
+@media(max-width:767px){.mtm-contact-dock button.mtm-contact-register{min-width:0;justify-content:center;flex:1.5;padding:10px 5px;gap:4px;font-size:11px;min-height:48px;background:#ffcf24;color:#213269}}

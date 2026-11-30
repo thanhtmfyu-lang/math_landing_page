@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {KS,KS_THOI_GIAN,chuanZalo,gioVN,ksRegistration,soBaoDanh} from '../src/native/exams/ky-khao-sat';
+import {KS,KS_DOT_MA,KS_THOI_GIAN,chuanZalo,gioVN,ksRegistration,soBaoDanh} from '../src/native/exams/ky-khao-sat';
 import dotRaw from '../server/phong-thi/dot.json';
 // Số báo danh cố định theo SĐT phụ huynh + họ tên (không phân biệt hoa thường, khoảng trắng) + lớp.
 const a=await soBaoDanh('0967365413','Nguyễn Văn An','11');
@@ -24,4 +24,7 @@ const ks=dotRaw.dot.find(d=>d.ma==='ks-hk1-2026')!;
 assert.equal(KS.mo,ks.mo);assert.equal(KS.dong,ks.dong);
 assert.equal(gioVN('2026-12-05T07:00:00+07:00'),'07:00 thứ Bảy 05/12');assert.equal(gioVN('2026-12-06T22:00:00+07:00'),'22:00 Chủ nhật 06/12');
 assert.equal(KS_THOI_GIAN,`Mở từ ${gioVN(ks.mo)} đến ${gioVN(ks.dong)}/2026`);
+// 30/11: trang đăng ký gọi phòng thi cấp SBD thật cho đúng đợt ks-hk1-2026; họ tên tối đa 60 ký tự như phòng thi nhận.
+assert.equal(KS_DOT_MA,'ks-hk1-2026');
+assert.throws(()=>ksRegistration({...f,hoTen:'A '.repeat(31)+'B'},a,''),/60 ký tự/);
 console.log('ky-khao-sat: ok');
