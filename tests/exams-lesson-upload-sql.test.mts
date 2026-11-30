@@ -46,6 +46,17 @@ end$$;
 revoke all on function public.mtm_btvn_pipeline(text,jsonb) from public;
 grant execute on function public.mtm_btvn_pipeline(text,jsonb) to mtm_btvn_publisher;`);
 const root=process.env.MTM_ROOT!;
+// Use the previous Vietnam week, matching the production +/-31-day guard.
+// Keep dashboard, paired-class dates and deadline/open-time assertions aligned.
+const {rows:[calendar]}=await db.query<{lesson_date:string,paired_date:string,next_date:string,paired_next_date:string,range_to:string}>(`with anchor as (
+ select date_trunc('week',clock_timestamp() at time zone 'Asia/Ho_Chi_Minh')::date-7 d
+) select to_char(d,'YYYY-MM-DD') lesson_date,to_char(d+1,'YYYY-MM-DD') paired_date,
+ to_char(d+7,'YYYY-MM-DD') next_date,to_char(d+8,'YYYY-MM-DD') paired_next_date,
+ to_char(d+6,'YYYY-MM-DD') range_to from anchor`);
+const lessonDate=calendar.lesson_date,pairedDate=calendar.paired_date;
+const expectedDue=new Date(`${calendar.next_date}T17:00:00+07:00`).toISOString();
+const expectedPairedDue=new Date(`${calendar.paired_next_date}T19:00:00+07:00`).toISOString();
+const expectedOpens=new Date(`${lessonDate}T19:30:00+07:00`).toISOString();
 const productionSql=readFileSync(root+'/supabase/migrations-pending/202611020101_cong_up_btvn_gv.sql','utf8');
 assert(productionSql.includes("%1$I.crypt(encode(%1$I.gen_random_bytes(32),'hex'),%1$I.gen_salt('bf',12))"));checks++;
 assert(!/\$2[aby]\$\d{2}\$/.test(productionSql));checks++;
@@ -102,7 +113,7 @@ await assert.rejects(()=>asRole('service_role',undefined,tx=>tx.query('select pu
 const roster=(await asRole('authenticated',staff.hang,tx=>tx.query('select public.mtm_staff_password_roster() data'))).rows[0].data;
 assert.equal(roster.length,8);assert(!JSON.stringify(roster).includes('@'));checks++;
 await db.exec("update auth.users set encrypted_password=fixture_crypto.crypt('synthetic-fixture-second-secret',fixture_crypto.gen_salt('bf',4))");
-const range={from:'2026-11-02',to:'2026-11-08'};
+const range={from:lessonDate,to:calendar.range_to};
 const context=await rpc({action:'dashboard',...range});
 assert.equal(context.classes.length,1);assert.equal(context.classes[0].id,cid);checks++;
 const manager=await rpc({action:'dashboard',...range},'hang');assert.equal(manager.classes.length,4);checks++;
@@ -120,7 +131,7 @@ assert.equal((await asRole('authenticated',staff.thayhieu,tx=>tx.query("select *
 assert.equal((await asRole('anon',undefined,tx=>tx.query("select * from storage.objects where bucket_id='mtm-lesson-private'"))).rows.length,0);checks++;
 assert.equal((await asRole('authenticated',staff.hang,tx=>tx.query("select * from storage.objects where bucket_id='mtm-lesson-private'"))).rows.length,4);checks++;
 await assert.rejects(()=>asRole('authenticated',staff.thayhieu,tx=>tx.query("insert into storage.objects(bucket_id,name) values('mtm-lesson-private',$1)",[staff.thaytai+'/'+batch+'/forged.pdf'])));checks++;
-const input={action:'create',class_ids:[cid],lesson_date:'2026-11-02',teacher_key:'thaytai',title:'Fixture only',task_scope:'Câu 1–2',homework_path:homework,answer_path:answer,answer_text:null};
+const input={action:'create',class_ids:[cid],lesson_date:lessonDate,teacher_key:'thaytai',title:'Fixture only',task_scope:'Câu 1–2',homework_path:homework,answer_path:answer,answer_text:null};
 await assert.rejects(()=>rpc({...input,answer_text:'1A 2B'}),/AMBIGUOUS_ANSWER_SOURCE/);checks++;
 await assert.rejects(()=>rpc({...input,homework_path:null}),/HOMEWORK_REQUIRED_WITH_ANSWERS/);checks++;
 await assert.rejects(()=>rpc({...input,task_scope:'x'.repeat(301)}),/INVALID_TEXT/);checks++;
@@ -137,13 +148,13 @@ await assert.rejects(()=>rpc({...input,homework_path:null,answer_path:null,answe
 const two=await rpc({...input,homework_path:managerHomework,answer_path:null,answer_text:'1C',on_behalf_of:'thaytai'},'hang');assert.equal(two.version,2);checks++;
 assert.equal((await rpc({action:'dashboard',...range},'hang')).uploads[0].on_behalf_of,'thaytai');checks++;
 const pair=await rpc({...input,class_ids:[pairA],teacher_key:'thaythanh',homework_path:adminHomework,answer_path:null,answer_text:'1A'},'thaythanh');
-const paired=(await db.query('select * from mtm_hw_private.lesson_uploads where id=$1',[pair.upload_id])).rows[0];assert.deepEqual(paired.class_ids.sort(),[pairA,pairB].sort());assert.equal(paired.class_dates[pairB],'2026-11-03');assert.equal(new Date(paired.due_at_by_class[pairB]).toISOString(),'2026-11-10T12:00:00.000Z');checks++;
+const paired=(await db.query('select * from mtm_hw_private.lesson_uploads where id=$1',[pair.upload_id])).rows[0];assert.deepEqual(paired.class_ids.sort(),[pairA,pairB].sort());assert.equal(paired.class_dates[pairB],pairedDate);assert.equal(new Date(paired.due_at_by_class[pairB]).toISOString(),expectedPairedDue);checks++;
 for(const action of ['worker_claim','worker_checkpoint','worker_publish','sheet_precedence']){await assert.rejects(()=>rpc({action,worker_id:'fixture'}),/SERVICE_ROLE_REQUIRED/);checks++;}
 const worker=(p:any)=>rpc(p,'','service_role');
-assert.equal((await worker({action:'sheet_precedence',class_id:cid,lesson_date:'2026-11-02'})).web_wins,false);checks++;
+assert.equal((await worker({action:'sheet_precedence',class_id:cid,lesson_date:lessonDate})).web_wins,false);checks++;
 // Fixture-only enable to exercise the existing precedence checks after the default-OFF assertion.
 await db.exec('update mtm_hw_private.lesson_upload_settings set web_precedence=true where singleton');
-assert.equal((await worker({action:'sheet_precedence',class_id:cid,lesson_date:'2026-11-02'})).web_wins,true);checks++;
+assert.equal((await worker({action:'sheet_precedence',class_id:cid,lesson_date:lessonDate})).web_wins,true);checks++;
 const job=(await worker({action:'worker_claim',worker_id:'fixture'})).job;assert.equal(job.id,two.upload_id);assert.equal(job.version,2);assert.equal(job.answer_text,'1C');checks++;
 assert.equal((await worker({action:'worker_claim',worker_id:'fixture2'})).job.id,pair.upload_id);checks++;
 assert.equal((await worker({action:'worker_claim',worker_id:'fixture3'})).job,null);checks++;
@@ -155,14 +166,14 @@ const fence={upload_id:current.id,claim_token:current.claim_token};
 for(const step of [2,3,4,5])await worker({action:'worker_checkpoint',...fence,step,status:'xong',checkpoint:{['step'+step]:true}});
 assert.equal((await db.query('select checkpoint from mtm_hw_private.lesson_uploads where id=$1',[current.id])).rows[0].checkpoint.step2,true);checks++;
 await assert.rejects(()=>worker({action:'worker_checkpoint',...fence,step:6,status:'xong'}),/PUBLISH_RECEIPTS_REQUIRED/);checks++;
-await db.query("insert into mtm_hw_private.btvn_lessons(code,class_ids,material,active,publish_status) values('sheet-existing',$1,$2,true,'da_dang')",[[cid],JSON.stringify({classDates:{'2K10 9+':'2026-11-02'},date:'2026-11-02'})]);
-const payload={lesson_key:current.lesson_code,material:{lessonCode:current.lesson_code,classNames:['2K10 9+'],classDates:{'2K10 9+':'2026-11-02'},date:'2026-11-02'},exam:{questions:[{id:'q1'}]},verification:{independent:true}};
-await assert.rejects(()=>worker({action:'worker_publish',...fence,payload:{...payload,material:{...payload.material,classDates:{'2K10 9+':'2026-11-03'}}}}),/CLASS_DATE_MISMATCH/);checks++;
+await db.query("insert into mtm_hw_private.btvn_lessons(code,class_ids,material,active,publish_status) values('sheet-existing',$1,$2,true,'da_dang')",[[cid],JSON.stringify({classDates:{'2K10 9+':lessonDate},date:lessonDate})]);
+const payload={lesson_key:current.lesson_code,material:{lessonCode:current.lesson_code,classNames:['2K10 9+'],classDates:{'2K10 9+':lessonDate},date:lessonDate},exam:{questions:[{id:'q1'}]},verification:{independent:true}};
+await assert.rejects(()=>worker({action:'worker_publish',...fence,payload:{...payload,material:{...payload.material,classDates:{'2K10 9+':pairedDate}}}}),/CLASS_DATE_MISMATCH/);checks++;
 const published=await worker({action:'worker_publish',...fence,payload});assert.equal(published.ok,true);assert(published.publish_receipts[cid]);checks++;
 await db.query('insert into mtm_hw_private.students(id,class_id) values($1,$2)',[staff.thaytai,cid]);
 await db.query('insert into mtm_hw_private.btvn_work(student_id,lesson_code) values($1,$2)',[staff.thaytai,current.lesson_code]);
-assert.equal(new Date((await db.query('select expected_due_at from mtm_hw_private.btvn_work')).rows[0].expected_due_at).toISOString(),'2026-11-09T10:00:00.000Z');checks++;
-assert.equal(new Date((await db.query('select material from mtm_hw_private.btvn_lessons where code=$1',[current.lesson_code])).rows[0].material.classOpensAt['2K10 9+']).toISOString(),'2026-11-02T12:30:00.000Z');checks++;
+assert.equal(new Date((await db.query('select expected_due_at from mtm_hw_private.btvn_work')).rows[0].expected_due_at).toISOString(),expectedDue);checks++;
+assert.equal(new Date((await db.query('select material from mtm_hw_private.btvn_lessons where code=$1',[current.lesson_code])).rows[0].material.classOpensAt['2K10 9+']).toISOString(),expectedOpens);checks++;
 assert.equal((await worker({action:'worker_publish',...fence,payload})).already_applied,true);checks++;
 const prior=(await db.query("select * from mtm_hw_private.btvn_lessons where code='sheet-existing'")).rows[0];assert.equal(prior.active,false);assert.deepEqual(prior.class_ids,[]);checks++;
 const skipped=await asRole('mtm_btvn_publisher',undefined,async(tx:any)=>(await tx.query("select public.mtm_btvn_pipeline('publish',$1) r",[JSON.stringify({...payload,lesson_key:'sheet-late'})])).rows[0].r);assert.equal(skipped.skipped,true);checks++;

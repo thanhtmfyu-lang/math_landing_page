@@ -112,7 +112,9 @@ try{
   await denied(()=>admin('mtm_btvn_admin_scores_real100',{p_lesson:testLesson}));
   const materials=await rpc('mtm_btvn_opening_materials_real100',{p_code:null});assert.ok(materials.every((r:any)=>r.lessonCode!==testLesson));
  });
- await q("insert into mtm_hw_private.btvn_monthly_scores(student_id,month,score) values($1,date_trunc('month',current_date)::date,8),($2,date_trunc('month',current_date)::date,10)",[real,test]);
+ // Rank functions select the current Vietnam month; UTC current_date can still
+ // be in the previous month before 07:00 on its first day.
+ await q("insert into mtm_hw_private.btvn_monthly_scores(student_id,month,score) values($1,date_trunc('month',current_timestamp at time zone 'Asia/Ho_Chi_Minh')::date,8),($2,date_trunc('month',current_timestamp at time zone 'Asia/Ho_Chi_Minh')::date,10)",[real,test]);
  await check('rank 1 belongs to real fixture; test excluded before top/arena/averages',async()=>{
   const rows=await rpc('mtm_btvn_leaderboard_class_real100',{p_cohort:'2K10',p_kind:'kiem-tra-thang',p_class:'2K10 9+'});
   assert.deepEqual(rows.map((r:any)=>[r.fullName,r.rank,r.score]),[['Real fixture',1,8]]);
