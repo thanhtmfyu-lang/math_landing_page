@@ -4,6 +4,7 @@ import dotRaw from '../../../server/phong-thi/dot.json';
 /** Giờ mở/đóng lấy từ lịch đợt của Phòng thi (server/phong-thi/dot.json): một nguồn cho /ky-khao-sat và /phong-thi-thu. */
 const KS_DOT=(dotRaw.dot as {ma:string;mo:string;dong:string;nguon?:string}[]).find(d=>d.ma==='ks-hk1-2026');
 if(!KS_DOT)throw new Error('Thiếu đợt ks-hk1-2026 trong dot.json');
+export const KS_DOT_MA=KS_DOT.ma;
 /** Kỳ khảo sát MTM cuối kỳ I 2026–2027 (anh Thành duyệt mở cho học sinh ngoài 20/10/2026). Trang /ky-khao-sat chỉ nhận đăng ký;
  * ngày thi học sinh vào phòng thi /phong-thi-thu bằng số báo danh. Đăng ký đổ về kho lead (kind dang-ky, nguồn ky-khao-sat-ck1-2026). */
 export const KS={ma:'ky-khao-sat-ck1-2026',ten:'Kỳ khảo sát MTM cuối kỳ I năm học 2026–2027',mo:KS_DOT.mo,dong:KS_DOT.dong,xepHang:'20:00 thứ Hai 07/12/2026',phut:90} as const;
@@ -29,7 +30,7 @@ export function ksRegistration(f:KsDangKy,sbd:string,leadSource:string):Registra
  if(!f.hoTen.trim()||!f.lop||!f.truong.trim()||!f.sdtHs.trim()||!f.zaloPh.trim())throw new Error('Em điền đủ họ tên, lớp, trường, SĐT của em và Zalo phụ huynh nhé.');
  const sdtHs=chuanSdt(f.sdtHs);
  if(!sdtHs)throw new Error('SĐT của em là số di động 10 chữ số, bắt đầu bằng 0 hoặc +84.');
- if(f.hoTen.trim().length>80)throw new Error('Họ tên tối đa 80 ký tự.');
+ if(f.hoTen.trim().length>60)throw new Error('Họ tên tối đa 60 ký tự.');
  if(f.truong.trim().length>120)throw new Error('Tên trường tối đa 120 ký tự.');
  if(!f.dongY)throw new Error('Em cần đồng ý điều khoản trước khi đăng ký.');
  return normalizeRegistration({studentName:f.hoTen,phone:f.zaloPh,grade:f.lop,message:'online',
