@@ -39,13 +39,12 @@ create function mtm_hw_private.staff_published_history_matches139(p_day date,p_c
 returns table(class_id uuid,class_name text,lesson mtm_hw_private.btvn_lessons,start_time text,has_second boolean)
 language sql stable set search_path='' as $function$
  select c.id,c.label,l,
-  case when snapshot.matches_class_day and u.start_times->>c.id::text ~ '^([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?$'
+  case when snapshot.matches_class and snapshot.upload_day=snapshot.requested_day
+    and u.start_times->>c.id::text ~ '^([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?$'
     then left(u.start_times->>c.id::text,5) end,
+  -- SQL102 commits this row with a new publication or adds it to an exact
+  -- active primary version. A later add has no original-upload checkpoint.
   l.kind='btvn' and mtm_hw_private.staff_published_history_source139(p.exam,p.source_version)
-   and (u.id is null or (snapshot.matches_class_day and u.work_kind='homework' and u.homework2_path is not null
-    and mtm_hw_private.staff_published_history_upload_receipt139(u,c.id)
-    and exists(select 1 from mtm_hw_private.lesson_upload_paper2_steps s
-     where s.upload_id=u.id and s.step=6 and s.status='xong')))
  from mtm_hw_private.btvn_publish_scope sc
  join mtm_hw_private.classes c on c.owner_id=sc.owner_id and c.id=any(sc.class_ids)
    and c.active and not c.is_test
@@ -53,8 +52,9 @@ language sql stable set search_path='' as $function$
    and l.active and l.publish_status='da_dang' and not l.is_test
  left join mtm_hw_private.lesson_uploads u on u.id=case when l.code ~ '^web-[a-f0-9]{32}$' then substr(l.code,5)::uuid end
  left join mtm_hw_private.btvn_second_papers p on p.lesson_code=l.code
- cross join lateral (select coalesce(not u.is_test and c.id=any(u.class_ids)
-   and coalesce(u.class_dates->>c.id::text,u.lesson_date::text)=to_char(p_day,'YYYY-MM-DD'),false) as matches_class_day) snapshot
+ cross join lateral (select not u.is_test and c.id=any(u.class_ids) as matches_class,
+   coalesce(u.class_dates->>c.id::text,u.lesson_date::text) as upload_day,
+   to_char(p_day,'YYYY-MM-DD') as requested_day) snapshot
  where sc.singleton
    and (p_class_id is null or c.id=p_class_id)
    and (p_lesson_code is null or l.code=p_lesson_code)
@@ -71,9 +71,15 @@ language sql stable set search_path='' as $function$
     join mtm_hw_private.btvn_lessons replacement on replacement.code='web-'||replace(n.id::text,'-','')
      and replacement.owner_id=l.owner_id and replacement.kind=l.kind and replacement.active
      and replacement.publish_status='da_dang' and not replacement.is_test and c.id=any(replacement.class_ids)
-    where snapshot.matches_class_day and n.id<>u.id and not n.is_test and n.work_kind=u.work_kind
-     and n.class_ids @> array[c.id] and n.class_dates->>c.id::text=to_char(p_day,'YYYY-MM-DD')
-     and ((l.kind='btvn' and u.work_kind='homework' and n.class_dates->>c.id::text=u.class_dates->>c.id::text
+    where snapshot.matches_class and n.id<>u.id and not n.is_test and n.work_kind=u.work_kind
+     and n.class_ids @> array[c.id]
+     -- An older grouped upload can lack a class date. Its published per-class
+     -- date overrides the upload's representative day for that class.
+     and (snapshot.upload_day=snapshot.requested_day
+       or (u.class_dates->>c.id::text is null and l.material->'classDates'->>c.label=snapshot.requested_day))
+     and (coalesce(n.class_dates->>c.id::text,n.lesson_date::text)=snapshot.requested_day
+       or (n.class_dates->>c.id::text is null and replacement.material->'classDates'->>c.label=snapshot.requested_day))
+     and ((l.kind='btvn' and u.work_kind='homework'
        and ((n.group_key=u.group_key and n.version>u.version) or n.created_at>u.created_at))
       or (l.kind='kiem-tra' and u.work_kind='exam' and l.assessment_id=u.assessment_id
        and n.assessment_id=u.assessment_id and replacement.assessment_id=u.assessment_id
