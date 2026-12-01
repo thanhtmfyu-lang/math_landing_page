@@ -6,6 +6,7 @@ import {existsSync, readFileSync, readdirSync, statSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {gzipSync} from 'node:zlib';
 import {fileURLToPath} from 'node:url';
+import {attendanceOcrPath} from '../src/native/lesson-upload/attendance-ocr-path.mjs';
 
 const BUDGET = {
   entryJs: 430_000,          // JS tải ngay khi mở trang (index.html + import tĩnh)
@@ -75,6 +76,16 @@ check('khung trang Luyện tập PracticeLibrary',js.filter(x=>x.f.startsWith('P
 const others=js.filter(x=>!entryJs.includes(x.f)&&!isBank(x.f)).sort((a,b)=>b.bytes-a.bytes);
 if(others[0])check('chunk khác lớn nhất '+others[0].f,others[0].bytes,BUDGET.otherChunk);
 check('tổng JS ('+js.length+' tệp)',js.reduce((s,x)=>s+x.bytes,0),BUDGET.totalJs);
+const attendanceOcrDir=join(dir,attendanceOcrPath.slice(1));
+if(existsSync(attendanceOcrDir)){
+  const engineFiles=['core.wasm.js','worker.min.js','vie.traineddata.gz','eng.traineddata.gz'];
+  const bytes=engineFiles.reduce((total,file)=>{
+    const path=join(attendanceOcrDir,file);
+    if(!existsSync(path)){problems.push('thiếu tệp OCR '+file);return total;}
+    return total+statSync(path).size;
+  },0);
+  check('OCR cuối ca · chỉ tải khi đọc ảnh',bytes,8_600_000);
+}
 for(const f of missing)problems.push('thiếu tệp '+f+' (import tĩnh hoặc index.html)');
 console.log(rows.join('\n'));
 for(const p of problems.filter(p=>p.startsWith('thiếu')||p.startsWith('không tìm')))console.log('LỖI '+p);

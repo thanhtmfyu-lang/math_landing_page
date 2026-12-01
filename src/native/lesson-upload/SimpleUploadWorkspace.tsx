@@ -13,6 +13,11 @@ import {QA_INTAKE,assertQaIntakeFiles,assertQaIntakeFreshLane,assertQaIntakeSess
 import {assertSelfQaLane,SELF_QA_PENDING} from './qa-self-intake';
 const StaffHistory=lazy(()=>import('./StaffHistory'));
 const PublishedLessonPreview=lazy(()=>import('./PublishedLessonPreview'));
+const EndSessionReport=lazy(()=>import('./EndSessionReport').then(module=>({default:module.EndSessionReport})));
+const readEvidence:typeof import('./read-attendance-evidence').readAttendanceEvidence=async (...args)=>{
+  const {readAttendanceEvidence}=await import('./read-attendance-evidence');
+  return readAttendanceEvidence(...args);
+};
 
 const dateLabel=(date:string)=>new Intl.DateTimeFormat('vi-VN',{day:'2-digit',month:'2-digit',timeZone:'Asia/Ho_Chi_Minh'}).format(new Date(`${date}T12:00:00+07:00`));
 type Files={homework:File[];answer:File[];homework2:File[];answer2:File[];handout:File[]};
@@ -53,7 +58,7 @@ function Status({upload,onPreview}:{upload:LessonUpload;onPreview?:()=>void}){
 export function SimpleUploadWorkspace({data,owner,onRefresh,onSignOut,qaMode=false,selfQaMode=false}:{data:UploadDashboard;owner:string;onRefresh:()=>Promise<void>;onSignOut:()=>void;qaMode?:boolean;selfQaMode?:boolean}){
   const pendingScope=selfQaMode?SELF_QA_PENDING:qaMode?QA_INTAKE.pendingScope:undefined;
   const first=nearestSession(data.sessions),[picked,setPicked]=useState(first?sessionKey(first):'');
-  const [tab,setTab]=useState<'upload'|'history'>('upload'),[historyOpened,setHistoryOpened]=useState(false);
+  const [tab,setTab]=useState<'upload'|'history'|'end-session'>('upload'),[historyOpened,setHistoryOpened]=useState(false);
   const [previewId,setPreviewId]=useState<string|null>(null);
   const closePreview=useCallback(()=>setPreviewId(null),[]);
   const loadHistory=useCallback((query:StaffHistoryQuery)=>staffHistory(owner,query),[owner]);
@@ -69,6 +74,7 @@ export function SimpleUploadWorkspace({data,owner,onRefresh,onSignOut,qaMode=fal
   const alive=useRef(true),submitting=useRef(false),formRef=useRef<HTMLElement>(null);
   useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
   const session=data.sessions.find(s=>sessionKey(s)===picked),manager=data.staff.role!=='gv';
+  const canCreateReport=manager&&!qaMode&&!selfQaMode;
   const classes=[...new Map(data.sessions.map(s=>[s.class_id,s])).values()];
   const sessions=data.sessions.filter(s=>s.class_id===session?.class_id);
   const current=session?latestForSession(data.uploads,session,mode,examMode?assessmentId??'__new__':undefined):undefined;
@@ -87,7 +93,7 @@ export function SimpleUploadWorkspace({data,owner,onRefresh,onSignOut,qaMode=fal
   useEffect(()=>{if(!dirty)return;const handler=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue='';};window.addEventListener('beforeunload',handler);return()=>window.removeEventListener('beforeunload',handler);},[dirty]);
   function reset(){closePreview();setFiles(emptyFiles());setScope('');setScope2('');setTitle('');setAnswer('');setAnswer2('');setVideo('');setDeadlines({});setExamOpen('');setExamClose('');setExamDuration(null);setFileKey(n=>n+1);}
   function selectSession(s:LessonSession){if(busy||pending||sessionKey(s)===picked)return;if(dirty&&!window.confirm('Đổi buổi học và bỏ phần chưa gửi?'))return;setPicked(sessionKey(s));reset();if(examMode)setAssessmentId(crypto.randomUUID());setMessage('');}
-  function changeMode(next:'homework'|'exam'){if(next===mode&&tab==='history'){setTab('upload');return;}if(locked||next===mode&&tab==='upload')return;if(dirty&&!window.confirm('Chuyển mục và bỏ phần chưa gửi?'))return;reset();setMode(next);setTab('upload');if(next==='exam')setAssessmentId(crypto.randomUUID());setMessage('');}
+  function changeMode(next:'homework'|'exam'){if(next===mode){setTab('upload');return;}if(locked)return;if(dirty&&!window.confirm('Chuyển mục và bỏ phần chưa gửi?'))return;reset();setMode(next);setTab('upload');if(next==='exam')setAssessmentId(crypto.randomUUID());setMessage('');}
   function newExam(){if(locked)return;if(dirty&&!window.confirm('Tạo đề khác và bỏ phần chưa gửi?'))return;reset();setAssessmentId(crypto.randomUUID());setMessage('Đề mới có định danh riêng; các đề trước vẫn được giữ.');}
   function editExam(u:LessonUpload){if(locked||!u.assessment_id)return;if(dirty&&!window.confirm('Mở đề đã có và bỏ phần chưa gửi?'))return;reset();setAssessmentId(u.assessment_id);setTitle(u.title);setExamType(u.exam_type??'monthly');if(u.exam_config){setExamOpen(vnInput(u.exam_config.opens_at));setExamClose(vnInput(u.exam_config.closes_at));setExamDuration(u.exam_config.duration_minutes);}setMessage('Đang sửa cùng đề. Gửi lại đủ đề và đáp án để tạo phiên bản mới.');}
   function changeFiles(kind:keyof Files,value:File[]){setFiles(old=>({...old,[kind]:value}));setMessage('');}
@@ -151,7 +157,9 @@ export function SimpleUploadWorkspace({data,owner,onRefresh,onSignOut,qaMode=fal
     {selfQaMode&&<section className="lu-panel lu-message" role="status"><h2>Thử đăng BTVN</h2><p>Bài chỉ giao cho lớp thử. Mỗi ca nhận một bài.</p></section>}
     {qaMode&&<section className="lu-panel lu-message" role="status"><h2>QA cách ly · không giao học sinh thật</h2><p>Chỉ {QA_INTAKE.classLabel} · ca17/11 00:10–00:11. BTVN và Đề kiểm tra đều ghi vào vùng thử. Giữ nguyên phiếu16/11 và kết quả cũ.</p><p>Nếu gửi tệp hoặc lưu bài chưa có xác nhận, dừng để đối soát biên nhận; không gửi lại hay tạo yêu cầu mới.</p></section>}
     <div className="lu-account"><span><b>{data.staff.display_name}</b><span className="lu-badge">{manager?'Quản lý':'Giáo viên'}</span></span><button type="button" onClick={onSignOut} disabled={busy||!!pending}>Đăng xuất</button></div>
-    <nav className="lu-workspace-tabs" aria-label="Công việc giáo viên"><button type="button" aria-current={tab==='upload'&&!examMode?'page':undefined} disabled={busy||!!pending&&mode!=='homework'} onClick={()=>changeMode('homework')}>BTVN</button><button type="button" hidden={selfQaMode} aria-current={tab==='upload'&&examMode?'page':undefined} disabled={busy||!!pending&&mode!=='exam'} onClick={()=>changeMode('exam')}>Đề kiểm tra</button><button type="button" hidden={qaMode||selfQaMode} aria-current={tab==='history'?'page':undefined} onClick={()=>{closePreview();setHistoryOpened(true);setTab('history');}}>Điểm &amp; điểm danh</button></nav>
+    <nav className="lu-workspace-tabs" aria-label="Công việc giáo viên và quản lý"><button type="button" aria-current={tab==='upload'&&!examMode?'page':undefined} disabled={busy||!!pending&&mode!=='homework'} onClick={()=>changeMode('homework')}>BTVN</button><button type="button" hidden={selfQaMode} aria-current={tab==='upload'&&examMode?'page':undefined} disabled={busy||!!pending&&mode!=='exam'} onClick={()=>changeMode('exam')}>Đề kiểm tra</button><button type="button" hidden={qaMode||selfQaMode} aria-current={tab==='history'?'page':undefined} onClick={()=>{closePreview();setHistoryOpened(true);setTab('history');}}>Điểm &amp; điểm danh</button>
+      {canCreateReport&&<button type="button" aria-current={tab==='end-session'?'page':undefined} onClick={()=>{closePreview();setTab('end-session');}}>Báo cáo cuối ca</button>}
+    </nav>
     <div hidden={tab!=='upload'}>
     {!examMode&&!selfQaMode&&<section className="lu-delivery-summary" aria-label="Tiến độ giao bài trong tuần"><div><strong>{overview.publishedPercent}%</strong><span>Đã giao · {overview.publishedCount}/{overview.total} buổi</span></div><div><strong>{overview.unpublishedPercent}%</strong><span>Chưa giao · {overview.unpublishedCount} buổi</span></div><p>Tính trên các buổi đã kết thúc trong tuần; một buổi chỉ tính một lần.</p>{data.automation&&<p className="lu-automation-status">AI tự nhận bài: {!data.automation.enabled?'đang tạm dừng':data.automation.last_seen_at?`đã kết nối lúc ${new Date(data.automation.last_seen_at).toLocaleTimeString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit'})}`:'đang chờ kết nối'}</p>}</section>}
     <div className="lu-columns lu-simple-columns">
@@ -192,6 +200,7 @@ export function SimpleUploadWorkspace({data,owner,onRefresh,onSignOut,qaMode=fal
     {!examMode&&data.publisher_warnings?.filter(w=>data.sessions.some(s=>s.class_id===w.class_id&&s.lesson_date===w.lesson_date&&latestForSession(data.uploads,s,'homework')?.homework2_uploaded===true)).map(w=><p className="lu-message" role="alert" key={w.class_id+w.lesson_code}>{data.sessions.find(s=>s.class_id===w.class_id)?.class_name} · {dateLabel(w.lesson_date)}: {w.warnings.join(' · ')}</p>)}
     {manager&&!examMode&&<details className="lu-panel lu-week-overview"><summary>Các buổi trong tuần · {dateLabel(data.week_start)}–{dateLabel(data.week_end)}</summary><div className="lu-table-scroll"><table><thead><tr><th>Lớp · buổi học</th><th>BTVN</th><th>Trạng thái</th></tr></thead><tbody>{data.sessions.map(s=>{const u=latestForSession(data.uploads,s);return <tr key={sessionKey(s)}><th scope="row"><button type="button" disabled={busy} onClick={()=>{selectSession(s);formRef.current?.scrollIntoView({behavior:'smooth'});}}>{s.class_name}<small>{dateLabel(s.lesson_date)} · {s.start_time.slice(0,5)}</small></button></th><td>{u?.homework_uploaded||u?.has_homework?u.homework2_uploaded?'2 đề':'1 đề':'Chưa tải'}</td><td>{u?uploadState(u).label:'Chưa gửi'}</td></tr>;})}</tbody></table></div></details>}
     </div><div hidden={tab!=='history'}>{!qaMode&&historyOpened&&<Suspense fallback={<p role="status">Đang mở điểm và điểm danh…</p>}><StaffHistory owner={owner} classes={classes} loadPage={loadHistory} loadStudentWork={loadStudentWork} active={tab==='history'}/></Suspense>}</div>
+    {canCreateReport&&tab==='end-session'&&<Suspense fallback={<p role="status">Đang mở báo cáo cuối ca…</p>}><EndSessionReport key={owner} owner={owner} sessions={data.sessions} loadHistory={loadHistory} readEvidence={readEvidence}/></Suspense>}
     {preview&&session&&<Suspense fallback={<p role="status">Đang mở bài đã đăng…</p>}>
       <PublishedLessonPreview key={`${picked}|${preview.id}`} owner={owner} uploadId={preview.id}
         classId={session.class_id} className={session.class_name} title={preview.title} isTest={qaMode||selfQaMode}
