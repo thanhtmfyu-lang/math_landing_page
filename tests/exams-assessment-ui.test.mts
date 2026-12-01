@@ -63,19 +63,19 @@ for(const role of ['ql','gv']){const r=mount(role);check(()=>assert.ok(text(r.va
   const homeButton=nodes(status.type(status.props)).find(e=>e.type==='button'&&text(e)==='Kiểm tra bài đã đăng');
   check(()=>{assert.ok(homeButton);assert.equal(homeButton.props.type,'button');});
   homeButton.props.onClick();r.flush();
-  const homePreview=find(r,e=>e.props?.uploadId===homework.id);
-  check(()=>{assert.equal(homePreview.props.classId,c1);assert.equal(homePreview.props.hasSecondPaper,true);});
+  const homePreview=find(r,e=>e.props?.target?.uploadId===homework.id);
+  check(()=>{assert.equal(homePreview.props.target.classId,c1);assert.equal(homePreview.props.hasSecondPaper,true);});
   find(r,e=>e.type==='select'&&e.props.value===c1).props.onChange({target:{value:c2}});r.flush();
-  check(()=>assert.ok(!nodes(r.value).some(e=>e.props?.uploadId===homework.id)));
+  check(()=>assert.ok(!nodes(r.value).some(e=>e.props?.target?.uploadId===homework.id)));
   find(r,e=>e.type==='select'&&e.props.value===c2).props.onChange({target:{value:c1}});r.flush();
   click(r,'Đề kiểm tra');
   const buttons=nodes(r.value).filter(e=>e.type==='button'&&text(e)==='Kiểm tra bài đã đăng');
   check(()=>{assert.equal(buttons.length,1);assert.equal(buttons[0].props['aria-label'],'Kiểm tra bài đã đăng · '+exam.title);});
   buttons[0].props.onClick();r.flush();
-  const examPreview=find(r,e=>e.props?.uploadId===exam.id);
-  check(()=>{assert.equal(examPreview.props.classId,c1);assert.equal(examPreview.props.hasSecondPaper,false);assert.equal(nodes(r.value).filter(e=>e.type?.name==='Status').length,0);});
+  const examPreview=find(r,e=>e.props?.target?.uploadId===exam.id);
+  check(()=>{assert.equal(examPreview.props.target.classId,c1);assert.equal(examPreview.props.hasSecondPaper,false);assert.equal(nodes(r.value).filter(e=>e.type?.name==='Status').length,0);});
   examPreview.props.onClose();r.flush();
-  check(()=>assert.ok(!nodes(r.value).some(e=>e.props?.uploadId===exam.id)));
+  check(()=>assert.ok(!nodes(r.value).some(e=>e.props?.target?.uploadId===exam.id)));
   const partial=mount(role,{...completed,uploads:[{...homework,paper2_steps:[{step:6,status:'dang'}]},exam,data.uploads[2]]});
   const partialStatus=find(partial,e=>e.type?.name==='Status');
   check(()=>assert.ok(!text(partialStatus.type(partialStatus.props)).includes('Kiểm tra bài đã đăng')));
@@ -101,14 +101,14 @@ for(const role of ['ql','gv']){const r=mount(role);check(()=>assert.ok(text(r.va
  form.props.onSubmit({preventDefault(){}});
  form.props.onSubmit({preventDefault(){}});
  check(()=>assert.deepEqual(requests.map(({owner,day,week})=>({owner,day,week})),[{owner,day,week:data.week_start}]));
- requests[0].resolve([{id:'previous-exam',classId:c1,className:base.class_name,startTime:'17:00',
-  title:'Đề tuần trước',version:2,kind:'exam',hasSecondPaper:false}]);
+ requests[0].resolve([{lessonCode:'previous-exam',classId:c1,className:base.class_name,startTime:'17:00',
+  title:'Đề tuần trước',kind:'exam',hasSecondPaper:false}]);
  await Promise.resolve();r.flush();
  click(r,'Kiểm tra bài đã đăng');
- const preview=find(r,e=>e.props?.uploadId==='previous-exam');
- check(()=>{assert.equal(preview.props.classId,c1);assert.equal(preview.props.isTest,false);assert.equal(preview.props.hasSecondPaper,false);});
+ const preview=find(r,e=>e.props?.target?.lessonCode==='previous-exam');
+ check(()=>{assert.deepEqual(preview.props.target,{day,lessonCode:'previous-exam',classId:c1});assert.equal(preview.props.hasSecondPaper,false);});
  form.props.onSubmit({preventDefault(){}});
- check(()=>assert.ok(!nodes(r.flush()).some(e=>e.props?.uploadId==='previous-exam')));
+ check(()=>assert.ok(!nodes(r.flush()).some(e=>e.props?.target?.lessonCode==='previous-exam')));
  r.dispose();
  check(()=>assert.equal(requests[1].signal.aborted,true));
  (globalThis as any).__assessmentApi=api;
@@ -122,7 +122,7 @@ for(const role of ['ql','gv']){const r=mount(role);check(()=>assert.ok(text(r.va
  }};
  let closed=false;
  const onClose=()=>{closed=true;};
- const r=new Runtime(()=>PublishedLessonPreview({owner,uploadId:up.id,classId:c1,className:base.class_name,title:up.title,isTest:false,hasSecondPaper:true,onClose}));
+ const r=new Runtime(()=>PublishedLessonPreview({owner,target:{uploadId:up.id,classId:c1,isTest:false},className:base.class_name,title:up.title,hasSecondPaper:true,onClose}));
  r.flush();
  check(()=>{assert.match(text(r.value),/Đang mở bài đã đăng/);assert.deepEqual(pending[0].request,{uploadId:up.id,classId:c1,paper:1,isTest:false});});
  click(r,'Đề 2');

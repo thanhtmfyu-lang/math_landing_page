@@ -9,7 +9,7 @@ type SearchState={loading:true}|{entries:PublishedHistoryEntry[]}|{error:string}
 export default function PublishedLessonHistory({owner,weekStart}:{owner:string;weekStart:string}){
   const [day,setDay]=useState('');
   const [result,setResult]=useState<SearchState|null>(null);
-  const [preview,setPreview]=useState<PublishedHistoryEntry|null>(null);
+  const [preview,setPreview]=useState<{entry:PublishedHistoryEntry;day:string}|null>(null);
   const request=useRef<AbortController|null>(null);
   const closePreview=useCallback(()=>setPreview(null),[]);
   const lastDay=lastHistoricalDay(weekStart);
@@ -47,18 +47,19 @@ export default function PublishedLessonHistory({owner,weekStart}:{owner:string;w
       ?<p role="status">Không có bài đã đăng trong lịch học của ngày này.</p>
       :<div className="lu-table-scroll"><table>
         <thead><tr><th scope="col">Lớp · Giờ học</th><th scope="col">Bài đã đăng</th><th scope="col">Xem bài</th></tr></thead>
-        <tbody>{result.entries.map(entry=><tr key={`${entry.classId}|${entry.id}`}>
-          <th scope="row">{entry.className}<small>{entry.startTime}</small></th>
-          <td><b>{entry.title}</b><small>{entry.kind==='exam'?'Đề kiểm tra':'BTVN'} · Bản {entry.version}</small></td>
+        <tbody>{result.entries.map(entry=><tr key={`${entry.classId}|${entry.lessonCode}`}>
+          <th scope="row">{entry.className}{entry.startTime&&<small>{entry.startTime}</small>}</th>
+          <td><b>{entry.title}</b><small>{entry.kind==='exam'?'Đề kiểm tra':'BTVN'}</small></td>
           <td><button type="button" className="lu-preview-action" aria-haspopup="dialog"
             aria-label={`Kiểm tra bài đã đăng · ${entry.className} · ${entry.title}`}
-            onClick={()=>setPreview(entry)}>Kiểm tra bài đã đăng</button></td>
+            onClick={()=>setPreview({entry,day})}>Kiểm tra bài đã đăng</button></td>
         </tr>)}</tbody>
       </table></div>)}
     {preview&&<Suspense fallback={<p role="status">Đang mở bài đã đăng…</p>}>
-      <PublishedLessonPreview key={`${preview.classId}|${preview.id}`} owner={owner} uploadId={preview.id}
-        classId={preview.classId} className={preview.className}
-        title={preview.title} isTest={false} hasSecondPaper={preview.hasSecondPaper} onClose={closePreview}/>
+      <PublishedLessonPreview key={`${preview.day}|${preview.entry.classId}|${preview.entry.lessonCode}`} owner={owner}
+        target={{day:preview.day,lessonCode:preview.entry.lessonCode,classId:preview.entry.classId}}
+        className={preview.entry.className} title={preview.entry.title}
+        hasSecondPaper={preview.entry.hasSecondPaper} onClose={closePreview}/>
     </Suspense>}
   </details>;
 }

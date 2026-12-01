@@ -44,7 +44,8 @@ export function createBtvnApi(getEnv=()=>process.env,loadRepository:()=>Promise<
    const result=await createProductionTestCleanupHandler({SUPABASE_URL:env.SUPABASE_URL!,SUPABASE_SERVICE_ROLE_KEY:env.SUPABASE_SERVICE_ROLE_KEY!,MTM_HOMEWORK_PUBLISHABLE_KEY:env.MTM_HOMEWORK_PUBLISHABLE_KEY!},options.cleanupClient)(req.body,header(req,'authorization'));
    return res.status(result.status).json(result.body);
   }
-  if((req.body as {action?:unknown}|null)?.action==='lesson-published-preview'){
+  const previewAction=(req.body as {action?:unknown}|null)?.action;
+  if(previewAction==='lesson-published-preview'||previewAction==='lesson-published-history-preview'){
    const result=await createProductionPublishedLessonPreview({SUPABASE_URL:env.SUPABASE_URL!,
     SUPABASE_SERVICE_ROLE_KEY:env.SUPABASE_SERVICE_ROLE_KEY!,MTM_HOMEWORK_PUBLISHABLE_KEY:env.MTM_HOMEWORK_PUBLISHABLE_KEY!})(req.body,header(req,'authorization'));
    return res.status(result.status).json(result.body);
