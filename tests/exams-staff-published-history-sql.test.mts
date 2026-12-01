@@ -12,7 +12,8 @@ const day='2020-01-09',dayB='2020-01-10';
 const source='a'.repeat(64),secondSource='b'.repeat(64),imageSha='c'.repeat(64),pdfSha='d'.repeat(64);
 const questionPath='crop/q1.png',pdfPath='exam-assets/'+pdfSha+'.pdf',answerPath='crop/private-solution.png';
 const secret='FIXTURE_TEACHER_KEY_MUST_NOT_APPEAR';
-const webCode='web-'+upload.replaceAll('-','');
+const nativeCode=(id:string)=>'web-'+id.replaceAll('-','');
+const webCode=nativeCode(upload);
 const readSource=(file:string)=>readFileSync(dir+file,'utf8');
 const storedDay=readSource('202611130109_lesson_staff_history.sql')
   .match(/create or replace function mtm_hw_private\.lesson_history_day109\([\s\S]*?\$\$;/)?.[0];
@@ -59,6 +60,19 @@ async function putLesson(code:string,classes:string[],material:object,options:Le
     code,options.ownerId??owner,kind,kind==='kiem-tra'?uid(51):null,options.test??false,options.active??true,
     options.status??'da_dang',classes,JSON.stringify(material),JSON.stringify(exam(options.title??code)),
     JSON.stringify(assets(code,options.hash??source)),options.hash??source,
+  ]);
+}
+
+function publishCheckpoint(code:string,classes:string[],status='da_dang'){
+  return JSON.stringify({publish_receipts:Object.fromEntries(classes.map(classId=>[classId,{lesson_code:code,receipt:{status}}]))});
+}
+
+async function putHomeworkUpload(id:string,classes:string[],date:string,version:number,hasSecond=false){
+  await db.query(`insert into mtm_hw_private.lesson_uploads
+    (id,work_kind,is_test,class_ids,class_dates,class_names,start_times,lesson_date,group_key,version,created_at,homework_path,homework2_path)
+    values($1,'homework',false,$2,$3,'{}',$4,$5,$6,$7,$8,'fixture-paper-1.pdf',$9)`,[
+    id,classes,JSON.stringify(Object.fromEntries(classes.map(classId=>[classId,date]))),JSON.stringify({[a]:'14:30:00'}),
+    date,'fixture-group-'+version,version,`${date}T00:0${version}:00Z`,hasSecond?'fixture-paper-2.pdf':null,
   ]);
 }
 
@@ -117,12 +131,16 @@ try{
   await putLesson('legacy-monthly',[a],{date:day},{kind:'kiem-tra-thang'});
   await putLesson('native-exam',[a],{date:day},{kind:'kiem-tra'});
   await putLesson(webCode,[a],{date:day},{title:'BTVN có giờ đã lưu'});
-  await db.query(`insert into mtm_hw_private.lesson_uploads(id,is_test,class_ids,class_dates,class_names,start_times,lesson_date)
-    values($1,false,$2,$3,'{}',$4,$5)`,[upload,[a],JSON.stringify({[a]:day}),JSON.stringify({[a]:'14:30:00'}),day]);
+  await putHomeworkUpload(upload,[a],day,1,true);
+  await db.query('update mtm_hw_private.lesson_uploads set checkpoint=$2 where id=$1',[upload,publishCheckpoint(webCode,[a])]);
   await db.query('insert into mtm_hw_private.btvn_second_papers values($1,$2,$3,$4)',
     ['btvn-legacy',JSON.stringify(exam('BTVN giấy 2')),JSON.stringify(assets('btvn-legacy',secondSource)),secondSource]);
   await db.query('insert into mtm_hw_private.btvn_second_papers values($1,$2,$3,$4)',
     ['native-exam',JSON.stringify(exam('Giấy ngoài phạm vi')),JSON.stringify(assets('native-exam',secondSource)),secondSource]);
+  await db.query('insert into mtm_hw_private.btvn_second_papers values($1,$2,$3,$4)',
+    [webCode,JSON.stringify(exam('BTVN web đề 2')),JSON.stringify(assets(webCode,secondSource)),secondSource]);
+  await db.query("insert into mtm_hw_private.lesson_upload_steps values($1,6,'xong')",[upload]);
+  await db.query("insert into mtm_hw_private.lesson_upload_paper2_steps values($1,6,'dang')",[upload]);
   await putLesson('label-only',[otherClass],{date:day,classNames:['Lớp thử A']});
   await putLesson('foreign-owner',[a],{date:day},{ownerId:otherOwner});
   await putLesson('out-of-scope',[unscoped],{date:day});
@@ -138,6 +156,7 @@ try{
   assert.equal(list.day,day);
   assert.deepEqual(list.entries.map((entry:{lessonCode:string})=>entry.lessonCode),[webCode,'btvn-legacy','legacy-monthly','native-exam']);
   assert.equal(list.entries[0].startTime,'14:30');
+  assert.equal(list.entries[0].hasSecondPaper,false);
   assert.equal(list.entries[1].startTime,null);
   assert.equal(list.entries[1].hasSecondPaper,true);
   assert.equal(list.entries[2].kind,'exam');
@@ -172,6 +191,44 @@ try{
   await assert.rejects(preview(day,a,'native-exam',2),{code:'P0002'});
   await assert.rejects(preview(day,a,'legacy-monthly',2),{code:'P0002'});
   await assert.rejects(preview(day,a,webCode,2),{code:'P0002'});
+  assert.equal((await preview(day,a,webCode)).title,'BTVN có giờ đã lưu');
+  await db.query("update mtm_hw_private.lesson_upload_paper2_steps set status='xong' where upload_id=$1 and step=6",[upload]);
+  assert.equal((await history(day)).entries[0].hasSecondPaper,true);
+  assert.equal((await preview(day,a,webCode,2)).sourceVersion,secondSource);
+  await db.query('update mtm_hw_private.lesson_uploads set checkpoint=$2 where id=$1',[upload,publishCheckpoint(webCode,[b])]);
+  assert.equal((await history(day)).entries[0].hasSecondPaper,false);
+  await assert.rejects(preview(day,a,webCode,2),{code:'P0002'});
+
+  const replacementDay='2020-01-13';
+  const [sharedUpload,replacementUpload,pendingUpload]=[18,19,20].map(uid);
+  const sharedCode=nativeCode(sharedUpload),replacementCode=nativeCode(replacementUpload);
+  await putHomeworkUpload(sharedUpload,[a,b],replacementDay,1);
+  await putLesson(sharedCode,[a,b],{date:replacementDay});
+  await db.query('update mtm_hw_private.lesson_uploads set checkpoint=$2 where id=$1',
+    [sharedUpload,publishCheckpoint(sharedCode,[a,b])]);
+  await putHomeworkUpload(replacementUpload,[a],replacementDay,2);
+  const archivedPairs=async()=>((await history(replacementDay)).entries as {lessonCode:string;classId:string}[])
+    .map(entry=>[entry.classId,entry.lessonCode]);
+  assert.deepEqual(await archivedPairs(),[[a,sharedCode],[b,sharedCode]]);
+  assert.equal((await preview(replacementDay,a,sharedCode)).lessonCode,sharedCode);
+  await db.query("insert into mtm_hw_private.lesson_upload_steps values($1,6,'loi')",[replacementUpload]);
+  assert.deepEqual(await archivedPairs(),[[a,sharedCode],[b,sharedCode]]);
+  await putLesson(replacementCode,[a],{date:replacementDay},{active:false,status:'cho_duyet'});
+  await db.query('update mtm_hw_private.lesson_uploads set checkpoint=$2 where id=$1',
+    [replacementUpload,publishCheckpoint(replacementCode,[a])]);
+  assert.deepEqual(await archivedPairs(),[[a,sharedCode],[b,sharedCode]]);
+  await db.query("update mtm_hw_private.btvn_lessons set active=true,publish_status='da_dang' where code=$1",[replacementCode]);
+  await db.query('update mtm_hw_private.lesson_uploads set checkpoint=$2 where id=$1',
+    [replacementUpload,publishCheckpoint(replacementCode,[b])]);
+  assert.equal((await preview(replacementDay,a,sharedCode)).lessonCode,sharedCode);
+  await db.query('update mtm_hw_private.lesson_uploads set checkpoint=$2 where id=$1',
+    [replacementUpload,publishCheckpoint(replacementCode,[a],'already_published')]);
+  await putHomeworkUpload(pendingUpload,[a],replacementDay,3);
+  assert.deepEqual(await archivedPairs(),[[a,replacementCode],[b,sharedCode]]);
+  assert.equal((await preview(replacementDay,a,replacementCode)).lessonCode,replacementCode);
+  await assert.rejects(preview(replacementDay,a,sharedCode),{code:'P0002'});
+  assert.equal((await preview(replacementDay,b,sharedCode)).lessonCode,sharedCode);
+
   await assert.rejects(preview(day,b,'btvn-legacy'),{code:'P0002'});
   await assert.rejects(preview(dayB,a,'btvn-legacy'),{code:'P0002'});
   await assert.rejects(preview(day,a,'btvn-legacy',3),{code:'22023'});
@@ -199,7 +256,7 @@ try{
   await assert.rejects(preview(boundary.monday,a,webCode),{code:'22023'});
   await assert.rejects(history('infinity'),{code:'22023'});
   assert.equal((await history(boundary.sunday)).day,boundary.sunday);
-  console.log('Canonical staff history SQL: legacy, native, shared dates, questions-only assets, role fences and VN historical window passed.');
+  console.log('Canonical staff history SQL: native per-class replacement, pending and failed intakes, paper-2 step and receipt, legacy, question-only assets, roles and VN historical window passed.');
 }finally{
   await db.close();
 }

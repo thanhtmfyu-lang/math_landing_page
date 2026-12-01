@@ -27,16 +27,34 @@ returns boolean language sql immutable set search_path='' as $function$
  end
 $function$;
 
+create function mtm_hw_private.staff_published_history_upload_receipt139(u mtm_hw_private.lesson_uploads,p_class_id uuid)
+returns boolean language sql immutable set search_path='' as $function$
+ select coalesce(u.homework_path is not null
+   and u.checkpoint->'publish_receipts'->(p_class_id::text)->>'lesson_code'='web-'||replace(u.id::text,'-','')
+   and u.checkpoint->'publish_receipts'->(p_class_id::text)->'receipt'->>'status' in ('da_dang','already_published'),false)
+$function$;
+
 -- Share the same exact class/date/lesson match between the list and the viewer.
 create function mtm_hw_private.staff_published_history_matches139(p_day date,p_class_id uuid,p_lesson_code text)
-returns table(class_id uuid,class_name text,lesson mtm_hw_private.btvn_lessons)
+returns table(class_id uuid,class_name text,lesson mtm_hw_private.btvn_lessons,start_time text,has_second boolean)
 language sql stable set search_path='' as $function$
- select c.id,c.label,l
+ select c.id,c.label,l,
+  case when snapshot.matches_class_day and u.start_times->>c.id::text ~ '^([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?$'
+    then left(u.start_times->>c.id::text,5) end,
+  l.kind='btvn' and mtm_hw_private.staff_published_history_source139(p.exam,p.source_version)
+   and (u.id is null or (snapshot.matches_class_day and u.work_kind='homework' and u.homework2_path is not null
+    and mtm_hw_private.staff_published_history_upload_receipt139(u,c.id)
+    and exists(select 1 from mtm_hw_private.lesson_upload_paper2_steps s
+     where s.upload_id=u.id and s.step=6 and s.status='xong')))
  from mtm_hw_private.btvn_publish_scope sc
  join mtm_hw_private.classes c on c.owner_id=sc.owner_id and c.id=any(sc.class_ids)
    and c.active and not c.is_test
  join mtm_hw_private.btvn_lessons l on l.owner_id=sc.owner_id and c.id=any(l.class_ids)
    and l.active and l.publish_status='da_dang' and not l.is_test
+ left join mtm_hw_private.lesson_uploads u on u.id=case when l.code ~ '^web-[a-f0-9]{32}$' then substr(l.code,5)::uuid end
+ left join mtm_hw_private.btvn_second_papers p on p.lesson_code=l.code
+ cross join lateral (select coalesce(not u.is_test and c.id=any(u.class_ids)
+   and coalesce(u.class_dates->>c.id::text,u.lesson_date::text)=to_char(p_day,'YYYY-MM-DD'),false) as matches_class_day) snapshot
  where sc.singleton
    and (p_class_id is null or c.id=p_class_id)
    and (p_lesson_code is null or l.code=p_lesson_code)
@@ -45,10 +63,29 @@ language sql stable set search_path='' as $function$
    and (l.kind<>'kiem-tra' or (l.assessment_id is not null and cardinality(l.class_ids)=1))
    and mtm_hw_private.lesson_history_day109(l.material,c.label)=p_day
    and mtm_hw_private.staff_published_history_source139(l.exam,l.source_version)
+   -- Preserve the active assignment while a newer intake processes or fails.
+   -- Apply SQL110's version ordering to eligible publications for this class,
+   -- with the exact canonical row and the receipt written together by the publisher.
+   and not exists(
+    select 1 from mtm_hw_private.lesson_uploads n
+    join mtm_hw_private.btvn_lessons replacement on replacement.code='web-'||replace(n.id::text,'-','')
+     and replacement.owner_id=l.owner_id and replacement.kind=l.kind and replacement.active
+     and replacement.publish_status='da_dang' and not replacement.is_test and c.id=any(replacement.class_ids)
+    where snapshot.matches_class_day and n.id<>u.id and not n.is_test and n.work_kind=u.work_kind
+     and n.class_ids @> array[c.id] and n.class_dates->>c.id::text=to_char(p_day,'YYYY-MM-DD')
+     and ((l.kind='btvn' and u.work_kind='homework' and n.class_dates->>c.id::text=u.class_dates->>c.id::text
+       and ((n.group_key=u.group_key and n.version>u.version) or n.created_at>u.created_at))
+      or (l.kind='kiem-tra' and u.work_kind='exam' and l.assessment_id=u.assessment_id
+       and n.assessment_id=u.assessment_id and replacement.assessment_id=u.assessment_id
+       and cardinality(replacement.class_ids)=1 and n.version>u.version))
+     and mtm_hw_private.lesson_history_day109(replacement.material,c.label)=p_day
+     and mtm_hw_private.staff_published_history_source139(replacement.exam,replacement.source_version)
+     and mtm_hw_private.staff_published_history_upload_receipt139(n,c.id)
+   )
 $function$;
 
 create function public.mtm_staff_published_lesson_history(p_day date)
-returns jsonb language plpgsql stable security definer set search_path='' set statement_timeout='8s' as $function$
+returns jsonb language plpgsql stable security definer set search_path='' as $function$
 declare entries jsonb;
 begin
  perform mtm_hw_private.staff_published_history_guard139(p_day);
@@ -58,24 +95,11 @@ begin
   ) order by item.start_time nulls last,item.class_name,item.title,item.lesson_code,item.class_id),'[]'::jsonb)
  into entries
  from (
-  select m.class_id,m.class_name,(m.lesson).code lesson_code,
-   case when snapshot.start_time ~ '^([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?$'
-    then left(snapshot.start_time,5) end start_time,
+  select m.class_id,m.class_name,(m.lesson).code lesson_code,m.start_time,
    coalesce(nullif(btrim((m.lesson).exam->>'title'),''),nullif(btrim((m.lesson).material->>'title'),''),(m.lesson).code) title,
    case when (m.lesson).kind='btvn' then 'homework' else 'exam' end kind,
-   (m.lesson).kind='btvn' and mtm_hw_private.staff_published_history_source139(p.exam,p.source_version) has_second
+   m.has_second
   from mtm_hw_private.staff_published_history_matches139(p_day,null,null) m
-  left join mtm_hw_private.btvn_second_papers p on p.lesson_code=(m.lesson).code
-  -- An old canonical lesson can lack a portal upload. Only an exact upload
-  -- snapshot can supply its historical start time.
-  left join lateral (
-   select u.start_times->>m.class_id::text as start_time
-   from mtm_hw_private.lesson_uploads u
-   where u.id=case when (m.lesson).code ~ '^web-[a-f0-9]{32}$'
-      then substr((m.lesson).code,5)::uuid end
-     and not u.is_test and m.class_id=any(u.class_ids)
-     and coalesce(u.class_dates->>m.class_id::text,u.lesson_date::text)=to_char(p_day,'YYYY-MM-DD')
-  ) snapshot on true
  ) item;
  return jsonb_build_object('day',p_day,'entries',entries);
 end
@@ -158,7 +182,7 @@ end
 $function$;
 
 create function public.mtm_staff_published_history_preview(p_day date,p_class_id uuid,p_lesson_code text,p_paper integer)
-returns jsonb language plpgsql stable security definer set search_path='' set statement_timeout='8s' as $function$
+returns jsonb language plpgsql stable security definer set search_path='' as $function$
 declare found_lesson record; lesson mtm_hw_private.btvn_lessons;
  second mtm_hw_private.btvn_second_papers; source_exam jsonb; source_assets jsonb; source_version text;
  projection jsonb;
@@ -172,7 +196,7 @@ begin
  if not found then raise exception 'STAFF_PUBLISHED_HISTORY_NOT_FOUND' using errcode='P0002';end if;
  lesson:=found_lesson.lesson;
  if p_paper=2 then
-  if lesson.kind<>'btvn' then raise exception 'STAFF_PUBLISHED_HISTORY_NOT_FOUND' using errcode='P0002';end if;
+  if found_lesson.has_second is not true then raise exception 'STAFF_PUBLISHED_HISTORY_NOT_FOUND' using errcode='P0002';end if;
   select p.* into second from mtm_hw_private.btvn_second_papers p where p.lesson_code=lesson.code;
   if not found then raise exception 'STAFF_PUBLISHED_HISTORY_NOT_FOUND' using errcode='P0002';end if;
   source_exam:=second.exam;source_assets:=second.assets;source_version:=second.source_version;
@@ -197,6 +221,7 @@ begin
   where p.oid in (
    'mtm_hw_private.staff_published_history_guard139(date)'::regprocedure,
    'mtm_hw_private.staff_published_history_source139(jsonb,text)'::regprocedure,
+   'mtm_hw_private.staff_published_history_upload_receipt139(mtm_hw_private.lesson_uploads,uuid)'::regprocedure,
    'mtm_hw_private.staff_published_history_matches139(date,uuid,text)'::regprocedure,
    'mtm_hw_private.staff_published_history_questions139(jsonb,jsonb,text,text)'::regprocedure,
    'public.mtm_staff_published_lesson_history(date)'::regprocedure,
