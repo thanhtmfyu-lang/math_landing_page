@@ -1093,7 +1093,7 @@ var class_rules_default = {
 // server/schedule/lich-lop.snapshot.json
 var lich_lop_snapshot_default = {
   source: "Lich_lop",
-  snapshotDate: "2026-10-20",
+  snapshotDate: "2026-12-01",
   notes: [
     "TSA retained from legacy BTVN fallback, not verified in the Lich_lop snapshot."
   ],
@@ -1322,6 +1322,13 @@ var lich_lop_snapshot_default = {
       bat: "14:00",
       ket: "17:00",
       legacyOnly: true
+    },
+    {
+      id: "HSA.2|T3|19:00|22:00",
+      lop: "HSA.2",
+      thu: "T3",
+      bat: "19:00",
+      ket: "22:00"
     }
   ]
 };
