@@ -4,7 +4,7 @@ import {lastHistoricalDay,type PublishedHistoryEntry} from './published-history'
 
 const PublishedLessonPreview=lazy(()=>import('./PublishedLessonPreview'));
 
-type SearchState={loading:true}|{entries:PublishedHistoryEntry[]}|{error:string};
+type SearchState={loading:true}|{day:string;entries:PublishedHistoryEntry[]}|{error:string};
 
 export default function PublishedLessonHistory({owner,weekStart}:{owner:string;weekStart:string}){
   const [day,setDay]=useState('');
@@ -25,7 +25,7 @@ export default function PublishedLessonHistory({owner,weekStart}:{owner:string;w
     setResult({loading:true});
     try{
       const entries=await loadPublishedLessonHistory(owner,day,weekStart,controller.signal);
-      if(!controller.signal.aborted)setResult({entries});
+      if(!controller.signal.aborted)setResult({day,entries});
     }catch(error){
       if(!controller.signal.aborted)setResult({error:error instanceof Error?error.message:'Chưa tra cứu được bài đã đăng.'});
     }finally{
@@ -52,7 +52,7 @@ export default function PublishedLessonHistory({owner,weekStart}:{owner:string;w
           <td><b>{entry.title}</b><small>{entry.kind==='exam'?'Đề kiểm tra':'BTVN'}</small></td>
           <td><button type="button" className="lu-preview-action" aria-haspopup="dialog"
             aria-label={`Kiểm tra bài đã đăng · ${entry.className} · ${entry.title}`}
-            onClick={()=>setPreview({entry,day})}>Kiểm tra bài đã đăng</button></td>
+            onClick={()=>setPreview({entry,day:result.day})}>Kiểm tra bài đã đăng</button></td>
         </tr>)}</tbody>
       </table></div>)}
     {preview&&<Suspense fallback={<p role="status">Đang mở bài đã đăng…</p>}>
