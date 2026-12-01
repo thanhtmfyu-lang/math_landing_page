@@ -34,5 +34,16 @@ assert.equal(await scalar('select count(*)::int from mtm_hw_private.timetable'),
 assert.equal(await scalar("select count(*)::int from mtm_hw_private.timetable where class_label='Other' and start_hm='18:00'"),1);
 await db.exec("update mtm_hw_private.timetable set end_hm='21:30' where class_label='2K9 HSA (THỨ 5)' and weekday=2");
 await assert.rejects(()=>db.exec(timetable),/Tuesday slot conflict/);await db.exec('rollback');
+await db.exec('create table mtm_hw_private.sync_commands(id uuid,payload_hash text,action text,status text,failure_kind text,execution_attempts integer,result_summary jsonb);');
+await db.exec(readFileSync(new URL('../supabase/tests/fixtures/hsa2_api15_before_20261201.sql',import.meta.url),'utf8'));
+await db.exec(`create function public.mtm_dd_api14(p jsonb) returns jsonb language sql as $$select jsonb_agg(jsonb_build_object('fullName','QA '||n)) from generate_series(1,8)n$$;
+ create function mtm_hw_private.sync_dispatch(p jsonb) returns jsonb language sql as $$select public.mtm_dd_api14(p)$$;
+ create function mtm_hw_private.hv_ca_rows_real100(date,date) returns table(ca_lop text,gio text,hoc_sinh text) language sql as $$select '2K9 HSA (THỨ 5)'::text,'19:00-22:00'::text,'QA '||n from generate_series(1,7)n$$;`);
+let sessionSql=readFileSync(new URL('../supabase/migrations-pending/202612010003_hsa2_tuesday_session.sql',import.meta.url),'utf8');
+const sessionMd5=await scalar("select md5(pg_get_functiondef('public.mtm_dd_api15(jsonb)'::regprocedure))");
+sessionSql=sessionSql.replace(/<>\'[0-9a-f]{32}\'/,"<>'"+sessionMd5+"'");await db.exec(sessionSql);
+for(const [label,day,count] of [['2K9 HSA (THỨ 5)','2026-12-01',7],['2K9 HSA (THỨ 5)','2026-12-08',7],['2K9 HSA (THỨ 5)','2026-12-03',8],['2K9 HSA (THỨ 5)','2026-11-24',8],['Other','2026-12-01',8]]){
+ assert.equal(await scalar('select jsonb_array_length(public.mtm_dd_api15($1::jsonb))',[JSON.stringify({action:'session',class:label,date:day})]),count);
+}
 await db.close();
-console.log(`PASS SQL: ${count} regression cases, supplied schedule cutoff, assertions, repeat-apply rejection; timetable isolation, idempotence and conflict rejection.`);
+console.log(`PASS SQL: ${count} due regression cases, timetable isolation/idempotence/conflict rejection and 5 Tuesday session-filter cases.`);
