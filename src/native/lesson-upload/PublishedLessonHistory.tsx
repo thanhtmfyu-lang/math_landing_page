@@ -23,13 +23,20 @@ export default function PublishedLessonHistory({owner,weekStart}:{owner:string;w
     request.current=controller;
     setPreview(null);
     setResult({loading:true});
+    const timer=setTimeout(()=>{
+      if(request.current!==controller||controller.signal.aborted)return;
+      request.current=null;
+      controller.abort();
+      setResult({error:'Tra cứu quá thời gian chờ. Bấm Tra cứu để thử lại.'});
+    },15_000);
     try{
       const entries=await loadPublishedLessonHistory(owner,day,weekStart,controller.signal);
       if(!controller.signal.aborted)setResult({day,entries});
     }catch(error){
       if(!controller.signal.aborted)setResult({error:error instanceof Error?error.message:'Chưa tra cứu được bài đã đăng.'});
     }finally{
-      request.current=null;
+      clearTimeout(timer);
+      if(request.current===controller)request.current=null;
     }
   }
 
