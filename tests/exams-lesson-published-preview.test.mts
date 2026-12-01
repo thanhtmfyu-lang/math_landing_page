@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import {readStaffPublishedLesson} from '../server/btvn/published-lesson-preview';
-import type {PublishedLessonPreviewRequest} from '../src/native/lesson-upload/published-preview';
+import {readStaffPublishedHistory,readStaffPublishedLesson} from '../server/btvn/published-lesson-preview';
+import type {PublishedHistoryPreviewRequest,PublishedLessonPreviewRequest} from '../src/native/lesson-upload/published-preview';
 
 const uploadId='10000000-0000-4000-8000-000000000001';
 const classId='20000000-0000-4000-8000-000000000001';
@@ -80,4 +80,29 @@ assert.equal(second.body.paper,2);
 assert.equal(second.body.exam.questions[0].sourceContent?.questions[0].privateUnavailable,true);
 assert.equal(second.body.exam.sourcePdf,undefined);
 assert.deepEqual(signed,[]);
+const historyRequest={day:'2026-11-19',classId,lessonCode:'btvn-legacy-exam',paper:1 as const};
+const historyBody={action:'lesson-published-history-preview',...historyRequest};
+const historyValue={...canonical,day:historyRequest.day,lessonCode:historyRequest.lessonCode,assets:[]};
+function historyPort(data:unknown=historyValue,error:null|{code:string}=null){
+  return {
+    read:async(got:PublishedHistoryPreviewRequest,jwt:string)=>{
+      assert.equal(jwt,auth);
+      assert.deepEqual(got,historyRequest);
+      return {data,error};
+    },
+    sign:async()=>{throw Error('No authorized asset to sign');},
+  };
+}
+assert.equal((await readStaffPublishedHistory(historyPort(),historyBody,'')).status,401);
+assert.equal((await readStaffPublishedHistory(historyPort(),{...historyBody,day:'2026-02-30'},auth)).status,400);
+assert.equal((await readStaffPublishedHistory(historyPort(),{...historyBody,uploadId},auth)).status,400);
+assert.equal((await readStaffPublishedHistory(historyPort(null,{code:'42501'}),historyBody,auth)).status,403);
+assert.equal((await readStaffPublishedHistory(historyPort({...historyValue,day:'2026-11-20'}),historyBody,auth)).status,503);
+assert.equal((await readStaffPublishedHistory(historyPort({...historyValue,lessonCode}),historyBody,auth)).status,503);
+const historical=await readStaffPublishedHistory(historyPort(),historyBody,auth);
+assert(historical.status===200&&'exam' in historical.body);
+assert.equal(historical.body.lessonCode,historyRequest.lessonCode);
+assert(!('uploadId' in historical.body));
+assert(!('answer' in historical.body.exam.questions[0]));
+
 console.log('Published preview: scoped staff reads, exact response binding, question-only rendering data and safe signed assets passed.');

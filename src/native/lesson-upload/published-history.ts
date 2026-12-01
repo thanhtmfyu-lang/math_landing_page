@@ -1,6 +1,3 @@
-import {latestForSession,listSessionAssessments,sessionKey,workKind,type LessonUpload,type UploadDashboard} from './model';
-import {uploadProgress} from './upload-progress';
-
 const DAY_MS=86_400_000;
 
 function calendarDay(value:string){
@@ -9,29 +6,46 @@ function calendarDay(value:string){
   return Number.isFinite(time)&&new Date(time).toISOString().slice(0,10)===value?time:NaN;
 }
 
+export function isCalendarDay(value:unknown):value is string{
+  return typeof value==='string'&&Number.isFinite(calendarDay(value));
+}
+
 export function lastHistoricalDay(weekStart:string){
   const start=calendarDay(weekStart);
   return Number.isFinite(start)?new Date(start-DAY_MS).toISOString().slice(0,10):'';
 }
 
-export function publishedHistoryRequest(day:string,weekStart:string){
-  if(!(calendarDay(day)<calendarDay(weekStart)))return null;
-  return {action:'dashboard',from:day,to:day};
+export function isHistoricalDay(day:string,weekStart:string){
+  return calendarDay(day)<calendarDay(weekStart);
 }
 
-export function publishedHistoryForDay(data:UploadDashboard,day:string){
-  const sessions=[...new Map(data.sessions.filter(session=>session.lesson_date===day)
-    .map(session=>[sessionKey(session),session])).values()];
-  sessions.sort((a,b)=>a.start_time.localeCompare(b.start_time)||a.class_name.localeCompare(b.class_name,'vi'));
-  return sessions.flatMap(session=>{
-    const homework=latestForSession(data.uploads,session);
-    const assignments=[homework,...listSessionAssessments(data.uploads,session)];
-    return assignments.filter((upload):upload is LessonUpload=>!!upload&&uploadProgress(upload).published)
-      .map(upload=>({
-        id:upload.id,classId:session.class_id,className:session.class_name,startTime:session.start_time.slice(0,5),
-        title:upload.title,version:upload.version,kind:workKind(upload),hasSecondPaper:upload.homework2_uploaded===true,
-      }));
-  });
-}
+export type PublishedHistoryEntry={
+  lessonCode:string;
+  classId:string;
+  className:string;
+  startTime:string|null;
+  title:string;
+  kind:'homework'|'exam';
+  hasSecondPaper:boolean;
+};
 
-export type PublishedHistoryEntry=ReturnType<typeof publishedHistoryForDay>[number];
+export function readPublishedHistory(value:unknown,day:string):PublishedHistoryEntry[]|null{
+  if(!value||typeof value!=='object'||Array.isArray(value))return null;
+  const {day:replyDay,entries}=value as {day?:unknown;entries?:unknown};
+  if(replyDay!==day||!Array.isArray(entries))return null;
+  const result:PublishedHistoryEntry[]=[],seen=new Set<string>();
+  for(const entry of entries){
+    if(!entry||typeof entry!=='object'||Array.isArray(entry))return null;
+    const {lessonCode,classId,className,startTime,title,kind,hasSecondPaper}=entry as Partial<PublishedHistoryEntry>;
+    if(typeof lessonCode!=='string'||!/^[a-z0-9][a-z0-9-]{0,159}$/.test(lessonCode)
+      ||typeof classId!=='string'||!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(classId)
+      ||typeof className!=='string'||!className.trim()||typeof title!=='string'||!title.trim()
+      ||!(startTime===null||(typeof startTime==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(startTime)))
+      ||(kind!=='homework'&&kind!=='exam')||typeof hasSecondPaper!=='boolean'||(kind==='exam'&&hasSecondPaper))return null;
+    const key=classId+'|'+lessonCode;
+    if(seen.has(key))return null;
+    seen.add(key);
+    result.push({lessonCode,classId,className,startTime,title,kind,hasSecondPaper});
+  }
+  return result;
+}

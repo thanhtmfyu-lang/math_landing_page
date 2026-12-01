@@ -206,8 +206,9 @@ export function SimpleUploadWorkspace({data,owner,onRefresh,onSignOut,qaMode=fal
     </div><div hidden={tab!=='history'}>{!qaMode&&historyOpened&&<Suspense fallback={<p role="status">Đang mở điểm và điểm danh…</p>}><StaffHistory owner={owner} classes={classes} loadPage={loadHistory} loadStudentWork={loadStudentWork} active={tab==='history'}/></Suspense>}</div>
     {canCreateReport&&tab==='end-session'&&<Suspense fallback={<p role="status">Đang mở báo cáo cuối ca…</p>}><EndSessionReport key={owner} owner={owner} sessions={data.sessions} loadHistory={loadHistory} readEvidence={readEvidence}/></Suspense>}
     {preview&&session&&<Suspense fallback={<p role="status">Đang mở bài đã đăng…</p>}>
-      <PublishedLessonPreview key={`${picked}|${preview.id}`} owner={owner} uploadId={preview.id}
-        classId={session.class_id} className={session.class_name} title={preview.title} isTest={qaMode||selfQaMode}
+      <PublishedLessonPreview key={`${picked}|${preview.id}`} owner={owner}
+        target={{uploadId:preview.id,classId:session.class_id,isTest:qaMode||selfQaMode}}
+        className={session.class_name} title={preview.title}
         hasSecondPaper={!examMode&&preview.homework2_uploaded===true} onClose={closePreview}/>
     </Suspense>}
   </>;
