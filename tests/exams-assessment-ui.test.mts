@@ -107,10 +107,30 @@ for(const role of ['ql','gv']){const r=mount(role);check(()=>assert.ok(text(r.va
  click(r,'Kiểm tra bài đã đăng');
  const preview=find(r,e=>e.props?.target?.lessonCode==='previous-exam');
  check(()=>{assert.deepEqual(preview.props.target,{day,lessonCode:'previous-exam',classId:c1});assert.equal(preview.props.hasSecondPaper,false);});
- form.props.onSubmit({preventDefault(){}});
- check(()=>assert.ok(!nodes(r.flush()).some(e=>e.props?.target?.lessonCode==='previous-exam')));
- r.dispose();
- check(()=>assert.equal(requests[1].signal.aborted,true));
+ const realSetTimeout=globalThis.setTimeout;
+ let triggerTimeout=()=>{throw Error('Chưa khởi động đồng hồ tra cứu.');};
+ globalThis.setTimeout=((callback:()=>void,delay:number)=>{
+  if(delay!==15_000)return realSetTimeout(callback,delay);
+  triggerTimeout=callback;
+  return realSetTimeout(()=>{},delay);
+ }) as typeof setTimeout;
+ try{
+  form.props.onSubmit({preventDefault(){}});
+  check(()=>assert.ok(!nodes(r.flush()).some(e=>e.props?.target?.lessonCode==='previous-exam')));
+  triggerTimeout();
+  check(()=>{assert.equal(requests[1].signal.aborted,true);assert.match(text(r.flush()),/quá thời gian chờ/);});
+  form.props.onSubmit({preventDefault(){}});
+  requests[1].resolve([]);
+  await Promise.resolve();
+  form.props.onSubmit({preventDefault(){}});
+  check(()=>assert.equal(requests.length,3));
+  r.dispose();
+  check(()=>assert.equal(requests[2].signal.aborted,true));
+  requests[2].resolve([]);
+  await Promise.resolve();
+ }finally{
+  globalThis.setTimeout=realSetTimeout;
+ }
  (globalThis as any).__assessmentApi=api;
 }
 // The preview reads one published paper at a time. A late response cannot replace the selected paper.
