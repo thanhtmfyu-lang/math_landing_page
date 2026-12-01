@@ -36,7 +36,11 @@ export function opensAt(label:string,lessonDate:string,ruleSet:ClassRules=classR
 /** attendedSlot là thứ 1..7 (hoặc slot). Không đoán ca T6/CN khi chưa có điểm danh. Trả hạn = giờ bắt đầu buổi hạn − 30 phút. */
 export function plannedDueAt(label:string,lessonDate:string,attendedSlot?:number|Slot,ruleSet:ClassRules=classRules):string|null{
  const rules=ruleSet.classes;
- const d=lessonDay(lessonDate),w=weekday(d),r=rules[label];if(!r)return null;
+ const d=lessonDay(lessonDate),w=weekday(d);let r=rules[label];if(!r)return null;
+ // A schedule added in December must not shorten homework assigned in November.
+ if(label==='2K9 HSA (THỨ 5)'||label==='HSA.2')r={...r,sessions:lessonDate<'2026-12-01'
+  ?[{weekday:4,start:'14:30',end:'17:30'}]
+  :[{weekday:2,start:'19:00',end:'22:00'},{weekday:4,start:'14:30',end:'17:30'}]};
  let target=w,days=7;
  switch(r.due.type){
   case 'map': {const m=r.due.days?.[String(w)];if(!m)return null;target=m.weekday;days=target-w+7*m.weeks;break;}
