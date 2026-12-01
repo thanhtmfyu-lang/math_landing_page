@@ -2,6 +2,7 @@ import {createClient} from '@supabase/supabase-js';
 import {requireBackend,safeConfig,loginEmail} from '../admin/backend';
 import type {UploadDashboard} from './model';
 import {readPublishedLessonPreview,type PublishedLessonPreviewData,type PublishedLessonPreviewRequest} from './published-preview';
+import {publishedHistoryForDay,publishedHistoryRequest,type PublishedHistoryEntry} from './published-history';
 import {cleanHistoryQuery,validateHistoryPage,validateHistoryQuery,type StaffHistoryPage,type StaffHistoryQuery} from './staff-history';
 import {validateStaffStudentWork,type StaffStudentWorkRequest} from './staff-student-work';
 import {LessonSubmitError} from './submission-receipt';
@@ -57,6 +58,24 @@ export async function lessonDashboard(owner:string,options:{qa?:boolean;selfQa?:
  if(!r.data?.staff||!['gv','ql','admin'].includes(r.data.staff.role)||r.data.staff.user_id!==owner)throw new StaffAccessError('Tài khoản chưa được cấp quyền giáo viên/quản lý.');
  if(options.selfQa)return selfQaDashboard(r.data);
  return options.qa?scopeQaIntakeDashboard(r.data as UploadDashboard):r.data as UploadDashboard;
+}
+export async function loadPublishedLessonHistory(owner:string,day:string,weekStart:string,signal:AbortSignal):Promise<PublishedHistoryEntry[]>{
+ const request=publishedHistoryRequest(day,weekStart);
+ if(!request)throw Error('Chọn một ngày trước tuần hiện tại.');
+ const {client,assertOwner}=await staffRequest(owner);
+ const staff=await client.rpc('mtm_lesson_staff').abortSignal(signal);
+ await assertOwner();
+ if(staff.error)throw Error('Chưa xác nhận được quyền tra cứu bài đã đăng.');
+ if(staff.data?.user_id!==owner||!['ql','admin'].includes(staff.data.role)||staff.data.must_change_password!==false)
+  throw new StaffAccessError('Tra cứu bài đã đăng cần tài khoản quản lý.');
+ const result=await client.rpc('mtm_lesson_upload_api',{p:request}).abortSignal(signal);
+ await assertOwner();
+ if(result.error)throw Error('Chưa tải được bài đã đăng của ngày đã chọn. Thử tra cứu lại.');
+ const dashboard=result.data as UploadDashboard|undefined;
+ if(!dashboard?.staff||dashboard.staff.user_id!==owner||!['ql','admin'].includes(dashboard.staff.role)||
+   dashboard.week_start!==day||dashboard.week_end!==day||!Array.isArray(dashboard.sessions)||!Array.isArray(dashboard.uploads))
+  throw Error('Máy chủ chưa xác nhận đúng ngày tra cứu.');
+ return publishedHistoryForDay(dashboard,day);
 }
 export async function loadPublishedLessonPreview(owner:string,request:PublishedLessonPreviewRequest,signal?:AbortSignal):Promise<PublishedLessonPreviewData>{
  const {accessToken,assertOwner}=await staffRequest(owner);

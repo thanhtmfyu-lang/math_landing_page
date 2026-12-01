@@ -9,7 +9,16 @@ import {monthlyResultsHidden} from '../src/native/homework/result-summary';
 const root=resolve('.'),require=createRequire(join(root,'package.json'));
 const fixture=join(root,'tests/fixtures/assessment-react.mts');
 async function load(file:string){const result=await build({entryPoints:[join(root,file)],bundle:true,write:false,platform:'node',format:'cjs',jsx:'automatic',packages:'external',alias:{react:fixture,'react/jsx-runtime':fixture},loader:{'.css':'empty'},logLevel:'error',plugins:[{name:'mock-staff-only',setup(b){
-  b.onLoad({filter:/[\\/]lesson-upload[\\/]backend\.ts$/},()=>({loader:'js',contents:'export const lessonDashboard=(...a)=>globalThis.__assessmentApi.lessonDashboard(...a);export const submitLesson=(...a)=>globalThis.__assessmentApi.submitLesson(...a);export const uploadLessonFile=(...a)=>globalThis.__assessmentApi.uploadLessonFile(...a);export const loadPublishedLessonPreview=(...a)=>globalThis.__assessmentApi.loadPublishedLessonPreview(...a);export const retryLesson=async()=>({ok:true});export const staffHistory=async()=>({});export const staffStudentWork=async()=>({});'}));
+  b.onLoad({filter:/[\\/]lesson-upload[\\/]backend\.ts$/},()=>({loader:'js',contents:`
+    export const lessonDashboard=(...a)=>globalThis.__assessmentApi.lessonDashboard(...a);
+    export const submitLesson=(...a)=>globalThis.__assessmentApi.submitLesson(...a);
+    export const uploadLessonFile=(...a)=>globalThis.__assessmentApi.uploadLessonFile(...a);
+    export const loadPublishedLessonPreview=(...a)=>globalThis.__assessmentApi.loadPublishedLessonPreview(...a);
+    export const loadPublishedLessonHistory=(...a)=>globalThis.__assessmentApi.loadPublishedLessonHistory(...a);
+    export const retryLesson=async()=>({ok:true});
+    export const staffHistory=async()=>({});
+    export const staffStudentWork=async()=>({});
+  `}));
   b.onLoad({filter:/[\\/]lesson-upload[\\/]files\.ts$/},()=>({loader:'js',contents:'export const privatePdf=async files=>files[0];'}));
   b.onLoad({filter:/HomeworkSession\.tsx$/},()=>({loader:'js',contents:'export const HomeworkReader=()=>null;'}));
   b.onLoad({filter:/HomeworkResult\.tsx$/},()=>({loader:'js',contents:'export const PdfViewer=()=>null;'}));
@@ -17,6 +26,7 @@ async function load(file:string){const result=await build({entryPoints:[join(roo
 }}]});const mod={exports:{} as any};new Function('require','module','exports',result.outputFiles[0].text)(require,mod,mod.exports);return mod.exports;}
 const {SimpleUploadWorkspace}=await load('src/native/lesson-upload/SimpleUploadWorkspace.tsx');
 const {default:PublishedLessonPreview}=await load('src/native/lesson-upload/PublishedLessonPreview.tsx');
+const {default:PublishedLessonHistory}=await load('src/native/lesson-upload/PublishedLessonHistory.tsx');
 const {default:HomeworkAttempt}=await load('src/native/homework/HomeworkAttempt.tsx');
 const {default:ClassTestsSection}=await load('src/native/homework/ClassTestsSection.tsx');
 class Runtime {slots:any[]=[];index=0;changed=false;effects:(()=>void)[]=[];value:any;constructor(public fn:()=>any){}state(initial:any){const i=this.index++;if(!this.slots[i])this.slots[i]={value:typeof initial==='function'?initial():initial};return [this.slots[i].value,(v:any)=>{const next=typeof v==='function'?v(this.slots[i].value):v;if(!Object.is(next,this.slots[i].value)){this.slots[i].value=next;this.changed=true;}}];}ref(v:any){const i=this.index++;return this.slots[i]??(this.slots[i]={current:v});}same(a:any,b:any){return a&&b&&a.length===b.length&&a.every((v:any,i:number)=>Object.is(v,b[i]));}memo(value:any,deps:any){const i=this.index++;if(!this.slots[i]||!this.same(this.slots[i].deps,deps))this.slots[i]={value,deps};return this.slots[i].value;}effect(fn:any,deps:any){const i=this.index++,old=this.slots[i];if(!old||!this.same(old.deps,deps)){const slot:{deps:unknown;cleanup?:()=>void}={deps};this.slots[i]=slot;this.effects.push(()=>{old?.cleanup?.();slot.cleanup=fn();});}}flush(){for(let n=0;n<30;n++){(globalThis as any).__mtmHookRuntime=this;this.index=0;this.changed=false;this.value=this.fn();this.effects.splice(0).forEach(f=>f());if(!this.changed)return this.value;}throw Error('Unstable hooks');}dispose(){for(const slot of this.slots)slot?.cleanup?.();}}
@@ -71,6 +81,37 @@ for(const role of ['ql','gv']){const r=mount(role);check(()=>assert.ok(text(r.va
   check(()=>assert.ok(!text(partialStatus.type(partialStatus.props)).includes('Kiểm tra bài đã đăng')));
  }
  check(()=>assert.equal(calls.length,0));
+}
+// Prior weeks use a read-only request and preserve the exact production class/assessment.
+{
+ const requests:{owner:string;day:string;week:string;signal:AbortSignal;resolve:(entries:unknown[])=>void}[]=[];
+ (globalThis as any).__assessmentApi={...api,loadPublishedLessonHistory(owner:string,day:string,week:string,signal:AbortSignal){
+  return new Promise(resolve=>requests.push({owner,day,week,signal,resolve}));
+ }};
+ for(const role of ['ql','admin','gv']){
+  const workspace=mount(role);
+  check(()=>assert.equal(nodes(workspace.value).some(e=>e.props?.weekStart===data.week_start),role!=='gv'));
+ }
+ const r=new Runtime(()=>PublishedLessonHistory({owner,weekStart:data.week_start}));
+ const day='2030-11-08';
+ const dateInput=find(r,e=>e.type==='input'&&e.props.type==='date');
+ check(()=>{assert.equal(dateInput.props.max,'2030-11-10');assert.equal(requests.length,0);});
+ dateInput.props.onChange({target:{value:day}});
+ const form=find(r,e=>e.type==='form');
+ form.props.onSubmit({preventDefault(){}});
+ form.props.onSubmit({preventDefault(){}});
+ check(()=>assert.deepEqual(requests.map(({owner,day,week})=>({owner,day,week})),[{owner,day,week:data.week_start}]));
+ requests[0].resolve([{id:'previous-exam',classId:c1,className:base.class_name,startTime:'17:00',
+  title:'Đề tuần trước',version:2,kind:'exam',hasSecondPaper:false}]);
+ await Promise.resolve();r.flush();
+ click(r,'Kiểm tra bài đã đăng');
+ const preview=find(r,e=>e.props?.uploadId==='previous-exam');
+ check(()=>{assert.equal(preview.props.classId,c1);assert.equal(preview.props.isTest,false);assert.equal(preview.props.hasSecondPaper,false);});
+ form.props.onSubmit({preventDefault(){}});
+ check(()=>assert.ok(!nodes(r.flush()).some(e=>e.props?.uploadId==='previous-exam')));
+ r.dispose();
+ check(()=>assert.equal(requests[1].signal.aborted,true));
+ (globalThis as any).__assessmentApi=api;
 }
 // The preview reads one published paper at a time. A late response cannot replace the selected paper.
 {

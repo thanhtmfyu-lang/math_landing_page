@@ -13,6 +13,7 @@ import {QA_INTAKE,assertQaIntakeFiles,assertQaIntakeFreshLane,assertQaIntakeSess
 import {assertSelfQaLane,SELF_QA_PENDING} from './qa-self-intake';
 const StaffHistory=lazy(()=>import('./StaffHistory'));
 const PublishedLessonPreview=lazy(()=>import('./PublishedLessonPreview'));
+const PublishedLessonHistory=lazy(()=>import('./PublishedLessonHistory'));
 const EndSessionReport=lazy(()=>import('./EndSessionReport').then(module=>({default:module.EndSessionReport})));
 const readEvidence:typeof import('./read-attendance-evidence').readAttendanceEvidence=async (...args)=>{
   const {readAttendanceEvidence}=await import('./read-attendance-evidence');
@@ -199,6 +200,9 @@ export function SimpleUploadWorkspace({data,owner,onRefresh,onSignOut,qaMode=fal
     </div>
     {!examMode&&data.publisher_warnings?.filter(w=>data.sessions.some(s=>s.class_id===w.class_id&&s.lesson_date===w.lesson_date&&latestForSession(data.uploads,s,'homework')?.homework2_uploaded===true)).map(w=><p className="lu-message" role="alert" key={w.class_id+w.lesson_code}>{data.sessions.find(s=>s.class_id===w.class_id)?.class_name} · {dateLabel(w.lesson_date)}: {w.warnings.join(' · ')}</p>)}
     {manager&&!examMode&&<details className="lu-panel lu-week-overview"><summary>Các buổi trong tuần · {dateLabel(data.week_start)}–{dateLabel(data.week_end)}</summary><div className="lu-table-scroll"><table><thead><tr><th>Lớp · buổi học</th><th>BTVN</th><th>Trạng thái</th></tr></thead><tbody>{data.sessions.map(s=>{const u=latestForSession(data.uploads,s);return <tr key={sessionKey(s)}><th scope="row"><button type="button" disabled={busy} onClick={()=>{selectSession(s);formRef.current?.scrollIntoView({behavior:'smooth'});}}>{s.class_name}<small>{dateLabel(s.lesson_date)} · {s.start_time.slice(0,5)}</small></button></th><td>{u?.homework_uploaded||u?.has_homework?u.homework2_uploaded?'2 đề':'1 đề':'Chưa tải'}</td><td>{u?uploadState(u).label:'Chưa gửi'}</td></tr>;})}</tbody></table></div></details>}
+    {manager&&!qaMode&&!selfQaMode&&<Suspense fallback={null}>
+      <PublishedLessonHistory owner={owner} weekStart={data.week_start}/>
+    </Suspense>}
     </div><div hidden={tab!=='history'}>{!qaMode&&historyOpened&&<Suspense fallback={<p role="status">Đang mở điểm và điểm danh…</p>}><StaffHistory owner={owner} classes={classes} loadPage={loadHistory} loadStudentWork={loadStudentWork} active={tab==='history'}/></Suspense>}</div>
     {canCreateReport&&tab==='end-session'&&<Suspense fallback={<p role="status">Đang mở báo cáo cuối ca…</p>}><EndSessionReport key={owner} owner={owner} sessions={data.sessions} loadHistory={loadHistory} readEvidence={readEvidence}/></Suspense>}
     {preview&&session&&<Suspense fallback={<p role="status">Đang mở bài đã đăng…</p>}>
