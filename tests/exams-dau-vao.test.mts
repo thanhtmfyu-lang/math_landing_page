@@ -144,7 +144,7 @@ const HS={khoi:'10',hoTen:' Nguyễn  Văn An ',ngaySinh:'2011-05-04',truong:'TH
 // Thời khóa biểu: lớp theo khóa sinh, HSA theo tên; CSV tab Lich_lop đọc theo tên cột, bỏ TSA; đọc lỗi thì dùng bản chụp; buổi gần nhất đúng giờ Việt Nam.
 {assert.deepEqual([...new Set(buoiCuaKhoi(LICH_CHUP,'12',today).map(b=>b.lop))],['2K9 XPS 8+','2K9 XPS 9+','2K9 XPT']);
  assert.deepEqual([...new Set(buoiCuaKhoi(LICH_CHUP,'6',today).map(b=>b.lop))],['2K15']);
- assert.deepEqual(buoiCuaKhoi(LICH_CHUP,'hsa',today).map(b=>b.lop),['HSA.2','HSA']);
+ assert.deepEqual(buoiCuaKhoi(LICH_CHUP,'hsa',today).map(b=>[b.lop,b.thu,b.bat,b.ket]),[['HSA.2','T3','19:00','22:00'],['HSA.2','T5','14:30','17:30'],['HSA','CN','17:00','20:00']]);
  assert.ok(buoiCuaKhoi(LICH_CHUP,'12',today).every(b=>!/hsa|tsa/i.test(b.lop)));
  // Chương trình: XPS 8+ và 9+ cùng khóa gộp, Buổi k là buổi thứ k trong tuần của mỗi lớp; XPT và cấp 2 lịch cố định.
  const n12=nhomCuaKhoi(LICH_CHUP,'12',today);assert.deepEqual(n12.map(n=>n.ten),['Xuất phát sớm (XPS)','Xuất phát thường (XPT)']);
@@ -152,7 +152,7 @@ const HS={khoi:'10',hoTen:' Nguyễn  Văn An ',ngaySinh:'2011-05-04',truong:'TH
  assert.deepEqual(n12[1].buoi.map(b=>b.lua.length),[1,1,1]);
  assert.deepEqual(nhomCuaKhoi(LICH_CHUP,'11',today)[0].buoi.map(b=>b.lua.map(x=>x.thu+' '+x.bat)),[['T3 19:30','T6 19:30'],['CN 08:00','CN 10:00']]);
  assert.deepEqual(nhomCuaKhoi(LICH_CHUP,'9',today).map(n=>n.ten),['Lớp 2K12']);
- assert.deepEqual(nhomCuaKhoi(LICH_CHUP,'hsa',today).map(n=>n.buoi.length),[1]);
+ assert.deepEqual(nhomCuaKhoi(LICH_CHUP,'hsa',today).map(n=>n.buoi.length),[2]);
  assert.equal(kiemLuaChon(n12,['2K9 XPS 9+|T2|17:30|19:30','2K9 XPS 8+|T5|17:30|19:30','2K9 XPS 9+|T6|17:30|19:30'])?.id,'2K9 XPS');
  assert.equal(kiemLuaChon(n12,['2K9 XPS 9+|T2|17:30|19:30','2K9 XPS 8+|T5|17:30|19:30']),null,'thiếu buổi 3');
  assert.equal(kiemLuaChon(n12,['2K9 XPS 8+|T5|17:30|19:30','2K9 XPS 9+|T2|17:30|19:30','2K9 XPS 9+|T6|17:30|19:30']),null,'sai thứ tự buổi');

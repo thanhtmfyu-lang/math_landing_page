@@ -3,6 +3,10 @@ begin;
 set local lock_timeout='5s';
 set local statement_timeout='15s';
 do $guard$ begin
+ -- This is a live-data migration, not a schema initializer. The pre-100
+ -- synthetic baseline intentionally has no is_test column or real class rows.
+ if not exists(select 1 from information_schema.columns where table_schema='mtm_hw_private' and table_name='timetable' and column_name='is_test')
+ then raise exception 'HSA2 timetable requires the production timetable schema';end if;
  perform pg_advisory_xact_lock(hashtextextended('HSA2-CA-T3-20261201:timetable',0));
  if (select count(*) from mtm_hw_private.timetable where class_label='2K9 HSA (THỨ 5)' and weekday=4 and start_hm='14:30' and end_hm='17:30' and not is_test)<>1
  then raise exception 'HSA2 Thursday slot changed';end if;
