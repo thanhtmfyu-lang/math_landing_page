@@ -42,4 +42,11 @@ select jsonb_build_object(
   'taiKhoanThu',(select count(*) from mtm_phong_thi.tai_khoan where is_test),
   'leadTatCa',(select count(*) from mtm_lead.leads),
   'leadMoiNhat',(select to_char(max(created_at) at time zone 'Asia/Ho_Chi_Minh','YYYY-MM-DD HH24:MI') from mtm_lead.leads)),
+  -- Kỳ khảo sát 05–06/12: đăng ký và bài, tách HS MTM / khách ngoài (chỉ số tổng).
+  'ks',jsonb_build_object(
+   'dangKy',(select count(*) from mtm_phong_thi.dang_ky_dot where dot='ks-hk1-2026'),
+   'dangKyMtm',(select count(*) from mtm_phong_thi.dang_ky_dot where dot='ks-hk1-2026' and hoc_sinh is not null),
+   'bai',(select count(*) from mtm_phong_thi.luot where dot='ks-hk1-2026' and not qua_gio),
+   'baiMtm',(select count(*) from mtm_phong_thi.luot l where l.dot='ks-hk1-2026' and not l.qua_gio and (l.hoc_sinh is not null or exists(select 1 from mtm_phong_thi.dang_ky_dot d where d.dot=l.dot and d.sbd=l.sbd and d.hoc_sinh is not null))),
+   'quaGio',(select count(*) from mtm_phong_thi.luot where dot='ks-hk1-2026' and qua_gio)),
  'soPheu',public.mtm_pt_so_pheu(date '__TU__',date '__DEN__')) as so;
