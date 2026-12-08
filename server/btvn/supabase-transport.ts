@@ -20,7 +20,7 @@ export function createSupabaseRepository(env:{SUPABASE_URL:string;SUPABASE_SERVI
   return new SupabaseHomeworkRepository({rpc:async(name,args)=>READ_RPCS.has(name)?await db.rpc(name==='mtm_btvn_read'?'mtm_btvn_two_paper_read':productionRpc(name),args).abortSignal(AbortSignal.timeout(READ_RPC_MS)):await db.rpc(name==='mtm_btvn_read'?'mtm_btvn_two_paper_read':productionRpc(name),args)},async body=>{
     const response=await handler(new Request(env.SUPABASE_URL+'/functions/v1/mtm-homework-access',{method:'POST',headers:{Origin:origin,apikey:env.MTM_HOMEWORK_PUBLISHABLE_KEY,'Content-Type':'application/json'},body:JSON.stringify(body)}));
     if(!response.ok)throw new HomeworkError(response.status,gatewayErrorMessage(response.status,body.operation));return response.json();
-  },Date.now,batchSigner(path=>withTimeout(db.storage.from('mtm-btvn').createSignedUrls(path,SIGNED_ASSET_SECONDS),READ_RPC_MS)));
+  },Date.now,batchSigner(path=>withTimeout(db.storage.from('mtm-btvn').createSignedUrls(path,SIGNED_ASSET_SECONDS),READ_RPC_MS)),true);
 }
 // 20/10: CSDL quá tải không được báo thành sai thông tin hay thử nhiều lần.
 export const BUSY='Hệ thống đang bận, chưa kiểm được thông tin. Em chờ 1–2 phút rồi bấm Vào bài lại.';
@@ -30,7 +30,7 @@ export function gatewayErrorMessage(status:number,operation:unknown):string{
   if(status===400&&operation==='resolve')return STUDENT_CODE_ERROR;
   return GATE_ERROR;
 }
-export const READ_RPC_MS=25000,READ_RPCS=new Set(['mtm_btvn_read','mtm_btvn_assets','mtm_btvn_classes']);
+export const READ_RPC_MS=25000,READ_RPCS=new Set(['mtm_student_grades','mtm_btvn_read','mtm_btvn_assets','mtm_btvn_classes']);
 /** Ký URL ảnh cũng có hạn chờ: quá hạn coi như ảnh chưa sẵn sàng, HS được báo thử lại. */
 export function withTimeout<T>(work:PromiseLike<T>,ms:number):Promise<T>{
   let timer:ReturnType<typeof setTimeout>|undefined;

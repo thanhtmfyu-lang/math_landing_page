@@ -1,4 +1,5 @@
 import {homeworkLessonCard} from '../btvn/lesson-card';
+import {studentGrades} from '../btvn/student-grades';
 import {visibleThiThangCards} from '../btvn/thi-thang';
 import {publicClassNames} from '../btvn/class-config';
 import {lessonHomeworkTitle} from '../../src/native/homework/presentation';
@@ -99,20 +100,17 @@ export async function parentReport(rpc:Rpc,session:string,childId:unknown,now=Da
  if(!child||!rawChild)throw new ParentError(403,'Không xem được học sinh này.');
  const token=await rpc('mtm_ph_child_session',{p_session:session,p_student_id:childId}) as string;
  let lessons:HomeworkLesson[]=[],rank:ParentReport['rank']=null;
+ let grades:Awaited<ReturnType<typeof studentGrades>>;
  try{
+  grades=await studentGrades(rpc,token);
   const snap:any=await rpc('mtm_btvn_read',{p_session:token,p_lesson:null});
   const className=String(snap?.work?.student?.className??child.className),fullName=String(snap?.work?.student?.fullName??rawChild.fullName);
-  const visible=visibleThiThangCards((Array.isArray(snap?.lessons)?snap.lessons:[]) as HomeworkLesson[],fullName,className);
+  const visible=visibleThiThangCards((Array.isArray(snap?.lessons)?snap.lessons:[]) as HomeworkLesson[],fullName,className).filter(l=>l.kind!=='kiem-tra-thang').map(l=>{const h=grades.homework.find(h=>h.lessonCode===l.lessonCode);return l.kind==='btvn'||l.kind===undefined?{...l,bestScore:h?.bestScore??null,submittedAt:h?.submittedAt??null}:l;});
   // Tiến độ từng buổi lấy từ chính thẻ snapshot (điểm cao nhất, lúc nộp, hạn do RPC tính cho mọi buổi), giống trang BTVN của học sinh.
   // work chỉ chứa biên nhận của buổi đang chọn, không có work.lessons, nên không dựng lại tiến độ từ work.
   lessons=visible.map(l=>{const c=l as HomeworkLesson&{expectedDueAt?:number|null};
    return homeworkLessonCard(l as LessonMaterial,className,now,{dueAt:c.dueAt??c.expectedDueAt??null,bestScore:typeof c.bestScore==='number'?c.bestScore:c.bestScore==null?null:Number(c.bestScore),late:c.late??null,submittedAt:c.submittedAt??null,available:false});
   });
-  const cohort=/^2K1?[0-9]/i.exec(className)?.[0].toUpperCase();
-  if(cohort)try{
-   const row:any=await rpc('mtm_btvn_my_rank',{p_session:token,p_cohort:cohort,p_kind:'btvn-thang',p_class:className});
-   if(row&&Number.isSafeInteger(row.rank)&&row.rank>=1)rank={rank:row.rank,score:typeof row.score==='number'?row.score:null,submitted:Number.isSafeInteger(row.submitted)?row.submitted:null,total:Number.isSafeInteger(row.total)?row.total:null};
-  }catch{/* Hạng là phần phụ: lỗi không chặn báo cáo. */}
  }finally{await rpc('mtm_btvn_logout',{p_session:token}).catch(()=>undefined);}
  const extras:any=await rpc('mtm_ph_extras',{p_session:session,p_student_id:childId});
  const examKey=new Map(lessons.map(l=>[l.lessonCode,parentExamKey(l.homeworkTitle,l.title)]));
@@ -120,7 +118,7 @@ export async function parentReport(rpc:Rpc,session:string,childId:unknown,now=Da
   lessonCode:l.lessonCode,title:parentLessonTitle(l),date:l.date,kind:l.kind??'btvn',dueAt:l.dueAt,bestScore:l.bestScore,submittedAt:l.submittedAt,late:l.late===true,
   status:l.submittedAt?(l.late?'muon':'da-nop'):l.locked?'chua-mo':(l.dueAt!==null&&l.dueAt<now?'qua-han':'chua-nop')})).filter(h=>h.submittedAt!==null||h.kind!=='btvn'||h.date>=PARENT_HOMEWORK_FROM),h=>examKey.get(h.lessonCode)??null);
  const attendance=mergeAttendance(Array.isArray(extras?.attendance)?extras.attendance:[],child.className);
- const papers:ParentPaper[]=(Array.isArray(extras?.papers)?extras.papers:[]).filter((p:any)=>typeof p?.testCode==='string').map((p:any)=>({testCode:p.testCode,date:p.date??null,subject:p.subject??null,score:Number(p.score),maxScore:p.maxScore===null||p.maxScore===undefined?10:Number(p.maxScore)}));
+ const papers:ParentPaper[]=(Array.isArray(extras?.papers)?extras.papers:[]).filter((p:any)=>typeof p?.testCode==='string'&&!p.testCode.startsWith('thi-thang-')).map((p:any)=>({testCode:p.testCode,date:p.date??null,subject:p.subject??null,score:Number(p.score),maxScore:p.maxScore===null||p.maxScore===undefined?10:Number(p.maxScore)}));
  return {parentName,children,child,generatedAt:now,upcoming:typeof extras?.upcoming==='string'?extras.upcoming:null,attendance,homework,papers,rank,summary:summarize(homework,attendance,now)};
 }
 

@@ -38,6 +38,9 @@ function fakeDb(){
      lessons:[{...material('L2','2026-10-18'),available:true,dueAt:null,expectedDueAt:null,bestScore:id===A?9:4,submittedAt:NOW-86400e3,late:false},
       {...material('L1','2026-10-15'),available:true,dueAt:NOW-2*86400e3,bestScore:id===A?5.5:3,submittedAt:NOW-3*86400e3,late:true},
       {...material('L0','2026-10-16'),available:true,dueAt:null,expectedDueAt:NOW-5*86400e3,bestScore:null,submittedAt:null,late:null}]};}
+   case 'mtm_student_grades':{const id=childTokens.get(a.p_session);if(!id)throw new RpcError('42501','x');return {generatedAt:NOW,monthly:[],homework:[
+    {lessonCode:'L2',title:'Buổi L2',date:'2026-10-18',assignedAt:NOW-4*86400e3,dueAt:null,bestScore:id===A?9:4,submittedAt:NOW-86400e3,attempts:[]},
+    {lessonCode:'L1',title:'Buổi L1',date:'2026-10-15',assignedAt:NOW-5*86400e3,dueAt:NOW-2*86400e3,bestScore:id===A?5.5:3,submittedAt:NOW-3*86400e3,attempts:[]}]};}
    case 'mtm_btvn_my_rank':return {rank:2,score:8.1,submitted:3,total:18};
    case 'mtm_btvn_logout':childTokens.delete(a.p_session);return null;
    case 'mtm_ph_extras':{const p=ph();if(!links.has(p+'|'+a.p_student_id))throw new RpcError('42501','Not your child');
@@ -81,7 +84,7 @@ assert.equal(report.homework.find((h:any)=>h.lessonCode==='L1').bestScore,5.5,'�
 // Hạn dự kiến (expectedDueAt) đã qua mà chưa nộp thì là quá hạn; số liệu tổng không được 0/0 khi con đã nộp bài (lỗi 21/10).
 assert.equal(report.homework.find((h:any)=>h.lessonCode==='L0').status,'qua-han');
 assert.equal(report.summary.submitted,2);assert.equal(report.summary.dueTotal,3);assert.equal(report.summary.averageScore,7.25);
-assert.deepEqual(report.rank,{rank:2,score:8.1,submitted:3,total:18});
+assert.equal(report.rank,null);
 assert.equal(report.attendance.find((a:any)=>a.date==='2026-10-11').label,'Vắng');
 assert.equal(report.upcoming,'2026-10-22');
 // 4. PH A sửa childId thành con của PH B → bị chặn trước khi tạo phiên đọc của học sinh B.
@@ -168,7 +171,7 @@ console.log('GÓC PHỤ HUYNH: 10/10 nhóm kiểm tra đạt (ghép đúng, sai 
  assert.equal(s.dueTotal,2);
  assert.ok(!s.weak.some(w=>s.strong.some(t=>t.title===w.title)));
  const corner=readFileSync('src/native/phu-huynh/ParentCorner.tsx','utf8');
- assert.ok(corner.includes('bài chưa nộp tính 0 điểm')&&corner.includes('r.upcoming.slice(11,16)'));
+ assert.ok(corner.includes('MyGrades')&&corner.includes('r.upcoming.slice(11,16)'));
  const mig=readFileSync('supabase/migrations-pending/20261029_1300_ph_buoi_ke_tiep.sql','utf8');
  assert.ok(mig.includes('hv_ca_rows')&&mig.includes("'upcoming',"));
 }

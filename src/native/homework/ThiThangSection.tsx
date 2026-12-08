@@ -18,7 +18,7 @@ export function thiThangGroups(lessons:HomeworkLesson[]):ThiThangGroup[]{
 }
 const maOf=(lesson:HomeworkLesson)=>thiThangPart(lesson.lessonCode)!.ma;
 const other=(ma:1|2)=>(ma===1?2:1) as 1|2;
-const scoreText=(lesson:HomeworkLesson)=>lesson.bestScore!==null&&!lesson.pendingGrading?lesson.bestScore.toLocaleString('vi-VN',{maximumFractionDigits:2})+'/10':lesson.submittedAt!=null?'Đã nộp · điểm công bố sau giờ đóng':null;
+const scoreText=(lesson:HomeworkLesson)=>lesson.bestScore!==null&&!lesson.pendingGrading?lesson.bestScore.toLocaleString('vi-VN',{maximumFractionDigits:2})+'/10':lesson.submittedAt!=null?'Đang chấm':null;
 
 /** Mục "Thi kết thúc tháng" trong BTVN: thi online 1 lần trong ca, sau ca mã còn lại là BTVN. */
 export default function ThiThangSection({lessons,now,busy,onSelect}:{lessons:HomeworkLesson[];now:number;busy:boolean;onSelect:(code:string)=>void}){
