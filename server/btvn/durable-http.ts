@@ -17,6 +17,12 @@ export function createDurableHomeworkHandler(repo:SupabaseHomeworkRepository){re
       if(Object.keys(body).some(key=>!['action','qaClassId'].includes(key))||body.qaClassId!==undefined&&(typeof body.qaClassId!=='string'||! /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(body.qaClassId)))throw new HomeworkError(400,GATE_ERROR);
       return {status:200,headers,body:{classNames:await repo.classNames(body.qaClassId as string|undefined)}};
     }
+    if(action==='grades'){
+      if(Object.keys(body).some(k=>k!=='action'))throw new HomeworkError(400,GATE_ERROR);
+      const token=(input.cookie??'').split(';').map(x=>x.trim()).find(x=>x.startsWith('mtm_btvn_demo='))?.slice(14)??'';
+      if(!/^[0-9a-f]{64}$/.test(token))throw new HomeworkError(401,GATE_ERROR);
+      return {status:200,headers,body:await repo.grades(token)};
+    }
     if(!['login','logout','state','select','start','save','submit'].includes(String(action)))throw new HomeworkError(400,GATE_ERROR);
     if(body.lessonCode!==undefined&&(typeof body.lessonCode!=='string'||! /^[a-z0-9-]{1,160}$/.test(body.lessonCode)))throw new HomeworkError(400,GATE_ERROR);
     const allowed=['action','classKey','lessonCode',...(action==='login'?['gate','remember']:action==='save'||action==='submit'?['attemptId','answers','clientRevision','baseRevision']:[])];

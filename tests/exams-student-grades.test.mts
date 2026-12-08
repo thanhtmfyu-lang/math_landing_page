@@ -1,0 +1,23 @@
+import assert from 'node:assert/strict';
+import {projectGradeReport,applyStudentGrades,studentGrades} from '../server/btvn/student-grades';
+import {createDurableHomeworkHandler} from '../server/btvn/durable-http';
+import {handleParent,RpcError} from '../server/phu-huynh/http';
+import type {HomeworkState} from '../src/native/homework/btvn-contract';
+const raw={generatedAt:1,fullName:'PRIVATE',parent_phone:'PRIVATE',rank:4,homework:[{lessonCode:'hw-a',title:'Hàm số',date:'2026-12-01',assignedAt:1,dueAt:2,bestScore:9,submittedAt:4,attempts:[{number:1,submittedAt:3,score:5,answers:['KEY'],questions:[{number:1,part:'Trắc nghiệm',earned:0,maximum:1,correctAnswer:'KEY'}]},{number:2,submittedAt:4,score:9,questions:[]}]}],monthly:[{month:'2026-11',paper:1,score:7.35},{month:'2026-11',paper:2,score:4.2,rawScore:4.2}]};
+const report=projectGradeReport(raw);assert.equal(report.homework[0].bestScore,9);assert.equal(report.homework[0].status,'Đạt');assert.equal(report.homework[0].attempts[0].score,5);assert.equal(report.monthly[0].score,7.35);assert.equal(report.monthly[1].score,null);assert.equal(report.monthly[1].status,'Đang chấm');assert.doesNotMatch(JSON.stringify(report),/PRIVATE|KEY|rawScore|parent_phone|correctAnswer|answers|rank/);
+for(const bestScore of [null,0,6.99,7,10]){const r=projectGradeReport({...raw,homework:[{...raw.homework[0],bestScore,submittedAt:bestScore===null?null:4}]});assert.equal(r.homework[0].status,bestScore===null?'Chưa làm':bestScore>=7?'Đạt':'Chưa đạt – làm lại để cải thiện');}
+const state={kind:'kiem-tra-thang',lessonCode:'thi-thang-2026-11-qa-thi-ma-2',bestScore:4.2,exam:null,receipts:[{attemptId:'a',attemptNumber:1,submittedAt:2,elapsedSeconds:1,score:4.2,mtm:{rawTotal:{numerator:'42'}},late:false,timedOut:false}],lessons:[{kind:'kiem-tra-thang',lessonCode:'thi-thang-2026-11-qa-thi-ma-2',bestScore:4.2},{kind:'btvn',lessonCode:'hw-a',bestScore:5}]} as unknown as HomeworkState;
+const safe=applyStudentGrades(state,report);assert.equal(safe.bestScore,null);assert.equal(safe.receipts[0].score,null);assert.equal(safe.receipts[0].gradingPending,true);assert.equal(safe.receipts[0].mtm,undefined);assert.equal(safe.lessons![0].bestScore,null);assert.equal(safe.lessons![1].bestScore,9);assert.equal(state.receipts[0].score,4.2,'Must not mutate original receipts');
+const official=applyStudentGrades({...state,lessonCode:'thi-thang-2026-11-qa-thi-ma-1'},report);assert.equal(official.bestScore,7.35);assert.equal(official.receipts[0].officialScore,7.35);assert.equal(official.receipts[0].score,7.35);assert.doesNotMatch(JSON.stringify(official.receipts),/4\.2|rawTotal/);
+let calls=0;const handler=createDurableHomeworkHandler({grades:async(session:string)=>{assert.equal(session,'a'.repeat(64));calls++;return report;}} as any);
+const req={method:'POST',origin:'https://example.test',host:'example.test',secure:true,cookie:'mtm_btvn_demo='+'a'.repeat(64),body:{action:'grades'}};
+assert.equal((await handler(req)).status,200);assert.equal(calls,1);
+assert.equal((await handler({...req,body:{action:'grades',studentId:'B'}})).status,400);assert.equal(calls,1);
+assert.equal((await handler({...req,cookie:''})).status,401);assert.equal(calls,1);
+assert.equal((await handler({...req,origin:'https://evil.test'})).status,403);assert.equal(calls,1);
+const A='aaaaaaaa-0000-4000-8000-000000000001',B='bbbbbbbb-0000-4000-8000-000000000002';let childCalls=0,logouts=0;
+const rpc=async(name:string,args:any)=>{if(name==='mtm_parent_grades'){childCalls++;if(args.p_student_id!==A)throw new RpcError('42501','Not your child');return raw;}throw Error('unexpected RPC');};
+assert.equal((await handleParent(rpc,{ph:'grades',childId:B},'mtm_ph='+'c'.repeat(64),'net')).status,401);assert.equal(childCalls,1);
+const ph=await handleParent(rpc,{ph:'grades',childId:A},'mtm_ph='+'c'.repeat(64),'net');assert.equal(ph.status,200);assert.equal(childCalls,2);assert.deepEqual(ph.body,report);
+assert.equal((await handleParent(rpc,{ph:'grades',childId:A,studentId:B},'mtm_ph='+'c'.repeat(64),'net')).status,400);assert.equal(childCalls,2);
+console.log('STUDENT GRADES: privacy, raw monthly suppression, best score, session authority, PH child isolation and revocation passed.');

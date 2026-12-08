@@ -1,12 +1,14 @@
 import {useEffect,useMemo,useState,type FormEvent,type ReactNode} from 'react';
 import type {ParentChild,ParentHomework,ParentReport} from './contract';
 import './parent.css';
+import MyGrades from '../homework/MyGrades';
 
 /** Góc phụ huynh /phu-huynh (20/10). Chỉ đọc. Ghép con khi khớp sổ trung tâm; phiên là cookie HttpOnly do máy chủ đặt. */
+const gradeQa=typeof location!=='undefined'&&new URLSearchParams(location.search).get('qa')==='diem';
 type Reply={status:number;data:any};
 async function ph(action:string,body:Record<string,unknown>={}):Promise<Reply>{
  try{
-  const r=await fetch('/api/btvn',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({ph:action,...body}),signal:AbortSignal.timeout(30000)});
+  const r=await fetch('/api/btvn',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({ph:gradeQa&&action==='children'?'grade-children':action,...body}),signal:AbortSignal.timeout(30000)});
   let data:any={};try{data=await r.json();}catch{/* máy chủ trả rỗng */}
   return {status:r.status,data};
  }catch{return {status:0,data:{message:'Chưa kết nối được. Phụ huynh kiểm tra mạng rồi thử lại.'}};}
@@ -100,7 +102,7 @@ function LinkForm({onEnter,known=false}:{onEnter:(d:any)=>void;known?:boolean}){
 function Dashboard({parentName,items,onAdd,onLogout,onExpired}:{parentName:string|null;items:ParentChild[];onAdd:()=>void;onLogout:()=>void;onExpired:()=>void}){
  const [childId,setChildId]=useState(items[0]?.id??'');
  const [report,setReport]=useState<ParentReport|null>(null),[error,setError]=useState(''),[zalo,setZalo]=useState<{code:string;expiresAt:number}|null>(null);
- useEffect(()=>{if(!childId)return;setReport(null);setError('');void ph('report',{childId}).then(r=>{if(r.status===200)setReport(r.data);else if(r.status===401)onExpired();else setError(message(r));});},[childId]);
+ useEffect(()=>{if(!childId||gradeQa)return;let live=true;setReport(null);setError('');void ph('report',{childId}).then(r=>{if(!live)return;if(r.status===200)setReport(r.data);else if(r.status===401)onExpired();else setError(message(r));});return()=>{live=false;};},[childId]);
  const zaloCode=async()=>{const r=await ph('zalo');if(r.status===200)setZalo(r.data);else if(r.status===401)onExpired();else setError(message(r));};
  return <>
   <div className="ph-card ph-bar">
@@ -111,7 +113,8 @@ function Dashboard({parentName,items,onAdd,onLogout,onExpired}:{parentName:strin
   {items.length>1&&<div className="ph-tabs ph-children" role="tablist">{items.map(c=><button key={c.id} role="tab" aria-selected={c.id===childId} onClick={()=>setChildId(c.id)}>{c.fullName}<small>{c.className}</small></button>)}</div>}
   {!items.length&&<p className="ph-note">Chưa có con nào đang học được ghép. <button className="ph-link" onClick={onAdd}>Ghép con</button></p>}
   {error&&<p className="ph-error" role="alert">{error}</p>}
-  {childId&&!report&&!error&&<p className="ph-note" role="status">Đang tải số liệu của con…</p>}
+  {!gradeQa&&childId&&!report&&!error&&<p className="ph-note" role="status">Đang tải số liệu của con…</p>}
+  {childId&&<MyGrades key={childId} parent childId={childId}/>}
   {report&&<Report r={report}/>}
  </>;
 }
@@ -134,7 +137,6 @@ function Report({r}:{r:ParentReport}){
    <Stat label="Đi học tháng này" value={s.monthAttendance?`${s.monthAttendance.attended}/${s.monthAttendance.total} buổi`:'Chưa có buổi'} note={s.monthAttendance?Math.round(s.monthAttendance.attended/s.monthAttendance.total*100)+'%':''}/>
    <Stat label="BTVN đã nộp" value={`${s.submitted}/${s.dueTotal} bài`} note={s.dueTotal?Math.round(s.submitted/s.dueTotal*100)+'% đến hạn':''}/>
    <Stat label="Điểm BTVN trung bình" value={score(s.averageScore)} note="các bài đã nộp, lấy lần cao nhất, thang 10"/>
-   <Stat label="Hạng BTVN tháng trong lớp" value={r.rank?'Hạng '+r.rank.rank:'Chưa xếp'} note={r.rank?.score!==null&&r.rank?.score!==undefined?'điểm tháng '+score(r.rank.score)+' (bài chưa nộp tính 0 điểm)':''}/>
   </div>
   {s.missing.length>0&&<div className="ph-card ph-warn"><h2>Bài chưa nộp</h2><ul>{s.missing.map(m=><li key={m.lessonCode}>{day(m.date)}: {m.title}</li>)}</ul><p className="ph-small">Con vào <a href="/btvn">minhthanhmath.vn/btvn</a> để làm bù. Bài nộp lại vẫn được tính trong báo cáo tối.</p></div>}
   <div className="ph-two">

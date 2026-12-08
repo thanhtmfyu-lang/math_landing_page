@@ -1,4 +1,5 @@
 import {isTimedAssessment} from './assessment-policy';
+import {studentGrades,applyStudentGrades} from './student-grades';
 import {randomBytes} from 'node:crypto';
 import {HomeworkService,HomeworkError,GATE_ERROR} from './service';
 import {MemoryHomeworkRepository,scoresCsv,type StudentWork} from './repository';
@@ -20,7 +21,7 @@ const monthlyCards=(lessons:LessonMaterial[],now:number,className:string)=>lesso
  * Edge Function giữ resolver cũ + limiter chung; transport phải trỏ đúng Edge đã có. */
 export const PIN_SETUP='PIN_SETUP',PIN_REQUIRED='PIN_REQUIRED';
 export class SupabaseHomeworkRepository {
-  constructor(private db:RpcTransport,private edge:(body:Record<string,unknown>)=>Promise<any>,private clock=Date.now,private signAsset?:(path:string,seconds:number)=>Promise<string>){}
+  constructor(private db:RpcTransport,private edge:(body:Record<string,unknown>)=>Promise<any>,private clock=Date.now,private signAsset?:(path:string,seconds:number)=>Promise<string>,private gradeReportEnabled=false){}
   async login(gate:GateInput,details?:{classMismatch?:boolean}){
     const keys=gate&&typeof gate==='object'?Object.keys(gate):[];
     if(keys.length===1&&keys[0]==='studentCode'&&typeof (gate as any).studentCode==='string'){
@@ -50,6 +51,7 @@ export class SupabaseHomeworkRepository {
     if(out.error?.message==='PAPER_CHOICE_LOCKED')throw new HomeworkError(409,'Đã chọn đề, không đổi được');
     if(out.error)throw new HomeworkError(out.error.code==='42501'?401:out.error.code==='40001'?409:503,out.error.code==='42501'?GATE_ERROR:out.error.code==='40001'?'Bài đã thay đổi ở tab khác. Tải lại để tiếp tục.':'Chưa kết nối được máy chủ. Em thử lại sau.');return out.data as T;
   }
+  async grades(session:string){return studentGrades((name,args)=>this.rpc(name,args),session);}
   async logout(session:string){await this.rpc('mtm_btvn_logout',{p_session:session});}
   async remember(session:string){return (await this.rpc<boolean>('mtm_btvn_remember',{p_session:session}))===true;}
   async classNames(qaClassId?:string){
@@ -75,6 +77,8 @@ export class SupabaseHomeworkRepository {
     // Hai lần thử lại chỉ khi CAS báo xung đột; mọi lỗi quyền/lưu khác dừng ngay.
     for(let retry=0;retry<3;retry++){
       const snapshot=await this.rpc<DurableSnapshot>('mtm_btvn_read',{p_session:session,p_lesson:lessonCode??null});
+      const grades=this.gradeReportEnabled?await this.grades(session):null;
+      if(grades)snapshot.lessons=applyStudentGrades({lessons:snapshot.lessons} as HomeworkState,grades).lessons!;
       const now=this.clock(),className=snapshot.work.student.className,fullName=snapshot.work.student.fullName;
       // Thẻ từ DB giữ lượt bắt đầu của mọi mã; lượt đang chọn cũng lấy từ work.
       snapshot.lessons=snapshot.lessons.map(lesson=>lesson.lessonCode===snapshot.material?.lessonCode&&snapshot.work.drafts.length?{...lesson,startedAt:snapshot.work.drafts[0].startedAt}:lesson);
@@ -100,7 +104,7 @@ export class SupabaseHomeworkRepository {
       const service=new HomeworkService(memory,snapshot.exam,0,'private',snapshot.material.lessonCode,this.clock,[snapshot.material]);
       const token=service.login({studentCode:code},'internal');
       if((action==='save'||action==='submit')&&(!answers||typeof answers!=='object'||Array.isArray(answers)))throw new HomeworkError(400,'Chưa nhận được bản đáp án hợp lệ. Giữ trang mở và gửi lại bài đang giữ.');
-      const next=action==='start'?service.start(token):action==='save'?service.save(token,attemptId??'',answers!,clientRevision,baseRevision):action==='submit'?service.submit(token,attemptId??'',answers!,clientRevision,baseRevision):service.state(token);
+      let next=action==='start'?service.start(token):action==='save'?service.save(token,attemptId??'',answers!,clientRevision,baseRevision):action==='submit'?service.submit(token,attemptId??'',answers!,clientRevision,baseRevision):service.state(token);
       next.demo=false;next.serverNow=this.clock();next.paperChoice=snapshot.paperChoice;
       if(monthly){next.kind=snapshot.material.kind;next.assessmentId=snapshot.material.assessmentId;next.examType=snapshot.material.examType;next.durationMinutes=snapshot.exam.durationMinutes;next.opensAt=snapshot.material.opensAt;next.closesAt=snapshot.material.closesAt;next.canStart=now<snapshot.material.closesAt!;next.essayUploadAvailable=snapshot.exam.questions.some(q=>q.kind==='self');}
       // Điểm chấm tay do RPC owner cung cấp, chỉ ghép vào response. Không sửa
@@ -117,6 +121,7 @@ export class SupabaseHomeworkRepository {
       // Start trả ngay lựa chọn vừa tạo, không chờ lần tải trang tiếp theo.
       const progress=snapshot.lessons.map(lesson=>lesson.lessonCode===snapshot.material!.lessonCode?{...lesson,startedAt:next.draft?.startedAt??null}:lesson);
       next.lessons=monthlyCards(visibleThiThangCards(progress as HomeworkLesson[],fullName,className),now,className) as HomeworkState['lessons'];
+      if(grades)next=applyStudentGrades(next,grades);
       if(action==='state'||action==='select'||action==='start'){
         if(this.signAsset&&next.exam){
           const assets=await this.rpc<PrivateAsset[]>('mtm_btvn_assets',{p_session:session,p_lesson:snapshot.material.lessonCode}),signedAt=this.clock();
