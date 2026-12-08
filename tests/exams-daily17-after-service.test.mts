@@ -95,28 +95,30 @@ await asyncTest('Durable vẫn commit save/submit lượt cũ khi readiness đã
   assert.equal(h.commits.length,commits);assert.equal(work.drafts.length,1);
 });
 
-await asyncTest('Start lượt cũ hết giờ commit bản tự nộp trước khi chặn lượt kế tiếp',async()=>{
+await asyncTest('BTVN quá đồng hồ cũ vẫn tiếp tục khi readiness hạ, chỉ nộp theo yêu cầu',async()=>{
   const f=fixture(),draft={...draftFor(f.exam),answers:f.answers};f.exam.sourceComplete=false;
   const h=durableFixture(f,draft,()=>draft.deadline);
   const submitted=await h.durable.call('fixture-session','start');
-  assert.equal(submitted.draft!.attemptId,draft.attemptId);assert.ok(submitted.draft!.submittedAt!==null);
-  assert.equal(h.commits.length,1);assert.equal(h.getSnapshot().work.receipts.length,1);
-  assert.equal(h.getSnapshot().work.receipts[0].timedOut,true);assert.equal(h.getSnapshot().work.drafts.length,1);
+  assert.equal(submitted.draft!.attemptId,draft.attemptId);assert.equal(submitted.draft!.submittedAt,null);assert.equal(h.commits.length,1);
+  await h.durable.call('fixture-session','submit',f.material.lessonCode,draft.attemptId,f.answers);
+  assert.equal(h.commits.length,2);assert.equal(h.getSnapshot().work.receipts.length,1);
+  assert.equal(h.getSnapshot().work.receipts[0].timedOut,false);assert.equal(h.getSnapshot().work.drafts.length,1);
   await assert.rejects(h.durable.call('fixture-session','start'),isReadiness409);
-  assert.equal(h.commits.length,1);
+  assert.equal(h.commits.length,2);
 });
 
-await asyncTest('Start lượt thường thứ năm hết giờ vẫn commit receipt, không tạo lượt thứ sáu',async()=>{
+await asyncTest('BTVN lượt thứ năm vẫn tiếp tục sau đồng hồ cũ, nộp rồi không có lượt thứ sáu',async()=>{
   const f=fixture(),draft={...draftFor(f.exam,'fixture-attempt-5'),answers:f.answers};
   const h=durableFixture(f,draft,()=>draft.deadline),snapshot=h.getSnapshot();
   snapshot.work.drafts=[...Array.from({length:4},(_,index)=>({...draftFor(f.exam,'fixture-attempt-'+(index+1)),submittedAt:T0+1,updatedAt:T0+1,revision:1})),draft];
   snapshot.work.receipts=snapshot.work.drafts.slice(0,4).map((previous,index)=>({attemptId:previous.attemptId,attemptNumber:index+1,submittedAt:T0+1,elapsedSeconds:1,score:10,late:null,timedOut:false}));
   const submitted=await h.durable.call('fixture-session','start');
-  assert.equal(submitted.draft!.attemptId,draft.attemptId);assert.ok(submitted.draft!.submittedAt!==null);
-  assert.equal(h.commits.length,1);assert.equal(h.getSnapshot().work.drafts.length,5);assert.equal(h.getSnapshot().work.receipts.length,5);
-  assert.equal(h.getSnapshot().work.receipts.at(-1)!.timedOut,true);assert.equal(h.getSnapshot().work.receipts.at(-1)!.score,10);
+  assert.equal(submitted.draft!.attemptId,draft.attemptId);assert.equal(submitted.draft!.submittedAt,null);assert.equal(h.commits.length,1);
+  await h.durable.call('fixture-session','submit',f.material.lessonCode,draft.attemptId,f.answers);
+  assert.equal(h.commits.length,2);assert.equal(h.getSnapshot().work.drafts.length,5);assert.equal(h.getSnapshot().work.receipts.length,5);
+  assert.equal(h.getSnapshot().work.receipts.at(-1)!.timedOut,false);assert.equal(h.getSnapshot().work.receipts.at(-1)!.score,10);
   await assert.rejects(h.durable.call('fixture-session','start'),error=>error instanceof HomeworkError&&error.status===409&&/hết lượt/.test(error.message));
-  assert.equal(h.commits.length,1);assert.equal(h.getSnapshot().work.drafts.length,5);
+  assert.equal(h.commits.length,2);assert.equal(h.getSnapshot().work.drafts.length,5);
 });
 
 test('Hàm thẻ chung giấu mọi liên kết, điểm và muộn trước đóng, giữ mốc nộp',()=>{

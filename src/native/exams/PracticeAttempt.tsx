@@ -34,8 +34,8 @@ function exportDraft(draft: Draft): boolean {
 }
 
 /** kind: 'exam' cho Thi thử (/thi-thu), 'practice' (mặc định) cho Luyện tập; chỉ đổi chữ hiển thị. */
-export default function PracticeAttempt({onOpenEssay,onServerStart,onServerSubmit,serverScore,exam,previousExam,catalogUrl,storeOverride,questionReader,renderText,renderSolutionExtra,contextLabel,audienceLabel,displayTitle,kind='practice',isHomework=false,autoResumeServerDraft=false,homeworkSelfCheck,deadlineAt,clockOffsetMs,newAttemptsClosed,storageNotice,saveStatus,savePending,onRetrySave,onAcceptClosed,onRetake}: PracticeAttemptProps) {
-  const props = {onOpenEssay,onServerStart,onServerSubmit,serverScore,exam,previousExam,catalogUrl,storeOverride,questionReader,renderText,renderSolutionExtra,contextLabel,audienceLabel,displayTitle,kind,isHomework,autoResumeServerDraft,homeworkSelfCheck,deadlineAt,clockOffsetMs,newAttemptsClosed,storageNotice,saveStatus,savePending,onRetrySave,onAcceptClosed,onRetake};
+export default function PracticeAttempt({onOpenEssay,onServerStart,onServerSubmit,serverScore,exam,previousExam,catalogUrl,storeOverride,questionReader,renderText,renderSolutionExtra,contextLabel,audienceLabel,displayTitle,kind='practice',isHomework=false,untimedHomework=false,autoResumeServerDraft=false,homeworkSelfCheck,deadlineAt,clockOffsetMs,newAttemptsClosed,storageNotice,saveStatus,savePending,onRetrySave,onAcceptClosed,onRetake}: PracticeAttemptProps) {
+  const props = {onOpenEssay,onServerStart,onServerSubmit,serverScore,exam,previousExam,catalogUrl,storeOverride,questionReader,renderText,renderSolutionExtra,contextLabel,audienceLabel,displayTitle,kind,isHomework,untimedHomework,autoResumeServerDraft,homeworkSelfCheck,deadlineAt,clockOffsetMs,newAttemptsClosed,storageNotice,saveStatus,savePending,onRetrySave,onAcceptClosed,onRetake};
   const state = usePracticeAttempt(props);
   const {sourceIssue,erratum,acceptedErratum,setAcceptedErratum,legacy,persisted,conflict,draft,notice,setNotice,unsaved,exportNotice,setExportNotice,pdfReady,setPdfReady,confirmation,setConfirmation,desktopLayout,setDesktopLayout,setActiveQuestion,setQuestionFocus,mobilePane,setMobilePane,leaveConfirmation,persist,finish,begin,submitted,sections,answered,invalidCount,seconds,startDisabled,startLabel,retake} = state;
   const [exitedAttempt,setExitedAttempt]=useState<string|null>(null);
@@ -73,11 +73,11 @@ export default function PracticeAttempt({onOpenEssay,onServerStart,onServerSubmi
         {!draft?<section className="ep-card">
           <h2>Phiếu trả lời</h2><p>{isHomework?homeworkStorageNotice:storeOverride?'Bản xem thử chỉ giữ trong bộ nhớ của trang quản trị, không ghi lịch sử học sinh.':'Bài làm và kết quả lưu trên trình duyệt này. Thời gian tiếp tục tính khi bạn rời trang.'}</p>
           <p>{sections.map(s=>`${s.name}: ${s.count} câu`).join(' · ')}</p>
-          {persisted.current&&<p>{isHomework?<>Đã có lượt đang làm, hết giờ làm lúc {formatAttemptDeadline(persisted.current.deadline)} (không phải hạn nộp bài).</>:<>Đã có bài đang làm. Hạn nộp: {formatAttemptDeadline(persisted.current.deadline)}.</>}</p>}
+          {persisted.current&&!untimedHomework&&<p>{isHomework?<>Đã có lượt đang làm, hết giờ làm lúc {formatAttemptDeadline(persisted.current.deadline)} (không phải hạn nộp bài).</>:<>Đã có bài đang làm. Hạn nộp: {formatAttemptDeadline(persisted.current.deadline)}.</>}</p>}
           <button type="button" className="ep-primary ep-wide" disabled={startDisabled} onClick={begin}>{startLabel}</button>
         </section>:<>
           <div className="ep-toolbar ep-answer-toolbar">
-            {submitted?<strong role="status">{unsaved?'Đã nộp trên trang · chưa xác nhận lưu':'Đã nộp và lưu kết quả'}</strong>:<><span role="timer" aria-label="Thời gian còn lại" aria-live="off">Còn {Math.floor(seconds/60)}:{String(seconds%60).padStart(2,'0')}</span><span>{answered}/{scoredQuestionCount(exam)} câu đã trả lời đầy đủ{invalidCount>0?` · ${invalidCount} câu sai định dạng`:''}</span></>}
+            {submitted?<strong role="status">{unsaved?'Đã nộp trên trang · chưa xác nhận lưu':'Đã nộp và lưu kết quả'}</strong>:<><span role={untimedHomework?'status':'timer'} aria-label={untimedHomework?'BTVN luôn mở':'Thời gian còn lại'} aria-live="off">{untimedHomework?'BTVN vẫn mở · em nộp khi làm xong':<>Còn {Math.floor(seconds/60)}:{String(seconds%60).padStart(2,'0')}</>}</span><span>{answered}/{scoredQuestionCount(exam)} câu đã trả lời đầy đủ{invalidCount>0?` · ${invalidCount} câu sai định dạng`:''}</span></>}
           </div>
           {submitted?<>
             <AttemptResult props={props} state={state}/>

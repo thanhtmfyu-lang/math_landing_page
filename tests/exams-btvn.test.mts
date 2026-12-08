@@ -37,13 +37,13 @@ for(let i=2;i<=5;i++){state=service.start(token);assert.equal(state.attemptsUsed
 fails(()=>service.start(token),409);
 const token2=service.login(gateOf(demoStudents[1]),'second-ip');state=service.start(token2);service.save(token2,state.draft!.attemptId,answers);
 now=state.draft!.deadline+1;
-state=service.submit(token2,state.draft!.attemptId,{});assert.equal(state.receipts[0].score,10);assert.equal(state.receipts[0].timedOut,true);assert.equal(state.receipts[0].elapsedSeconds,7200);
+state=service.submit(token2,state.draft!.attemptId,answers);assert.equal(state.receipts[0].score,10);assert.equal(state.receipts[0].timedOut,false);assert.equal(state.receipts[0].elapsedSeconds,7200);
 const token3=service.login(gateOf(demoStudents[2]),'third-ip');state=service.start(token3);now=due+1;
 // Đăng nhập lại vì phiên 4 giờ đã hết; bài giữ nguyên ở máy chủ.
 service.reconcileActualClass(demoStudents[2].studentCode,due);
 const refreshed=service.login(gateOf(demoStudents[2]),'third-ip');
-state=service.submit(refreshed,state.draft!.attemptId,answers);assert.equal(state.receipts[0].late,true);assert.equal(state.bestScore,0);
-assert.equal(state.receipts[0].score,0); // quá 120 phút: không nhận đáp án gửi muộn
+state=service.submit(refreshed,state.draft!.attemptId,answers);assert.equal(state.receipts[0].late,true);assert.equal(state.bestScore,10);
+assert.equal(state.receipts[0].score,10); // L01c: vẫn nhận đáp án BTVN sau hạn và đồng hồ cũ
 assert.equal(service.state(refreshed).receipts.length,1);assert.equal(service.state(service.login(gate,'renew')).receipts.length,5);
 const http=(body:unknown,cookie='',origin='http://localhost:3000')=>handleHomework(service,{method:'POST',body,cookie,ip:'http-ip',origin,host:'localhost:3000'});
 const base={classKey:'lop-test-12',lessonCode:'buoi-mau-01'};

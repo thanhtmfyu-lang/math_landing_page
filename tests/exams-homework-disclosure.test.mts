@@ -104,7 +104,7 @@ closedReview.assets.splice(closedReview.assets.findIndex(asset=>asset.path===clo
 const waitingReview=await closedReview.repo.call('fake','submit',closedReview.material.lessonCode,closedStart.draft!.attemptId,{'mc-1':'D'});
 questionsOnly(waitingReview);assert.equal(waitingReview.receipts[0].score,null);assert.equal(closedReview.read().work.receipts[0].score,3);assert.ok(waitingReview.assetWarnings?.length,'Đã chấm trước giờ đóng vẫn ACK được khi PDF đề hỏng, tiếp tục giấu lời giải');
 // Save tới sau deadline tự chấm bản đã lưu, phải trả đề/kết quả đầy đủ thay saveOnly.
-const timeout=durable(),timedStart=await timeout.repo.call('fake','start');
+const timeout=durable(true),timedStart=await timeout.repo.call('fake','start');
 await timeout.repo.call('fake','save',timeout.material.lessonCode,timedStart.draft!.attemptId,{'mc-1':'D'});
 timeout.assets.splice(0,timeout.assets.length);timeout.clock(timedStart.draft!.deadline);
 const timedAck=await timeout.repo.call('fake','save',timeout.material.lessonCode,timedStart.draft!.attemptId,{'mc-1':'A'});

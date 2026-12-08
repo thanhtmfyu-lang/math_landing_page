@@ -16,10 +16,10 @@ const correct:Answers=Object.fromEntries(exam.questions.map(q=>[q.id,q.kind==='m
 const mc=exam.questions.find(q=>q.kind==='mc')!;
 const a:Answers={[mc.id]:'A'},b:Answers={[mc.id]:'B'};
 const material:LessonMaterial={lessonCode:'mobile-fence-fake',title:'Bài giả kiểm mất mạng',classNames:[student.className],date:'2026-11-14',classOpensAt:{[student.className]:'2026-11-14T00:00:00Z'},videoId:null,materialUrl:null,handoutUrl:null,homeworkUrl:null};
-function fixture(){
+function fixture(timed=false){
   let now=baseNow;
   const memory=new MemoryHomeworkRepository([student]);
-  const service=new HomeworkService(memory,exam,baseNow+86400000,'fake',material.lessonCode,()=>now,[material]);
+  const service=new HomeworkService(memory,exam,baseNow+86400000,'fake',material.lessonCode,()=>now,[timed?{...material,kind:'kiem-tra-thang',opensAt:baseNow-1,closesAt:baseNow+exam.durationMinutes*60000}:material]);
   const token=service.login({studentCode:student.studentCode},'fake-network');
   const started=service.start(token),id=started.draft!.attemptId;
   return {memory,service,token,id,started,setNow(value:number){now=value;}};
@@ -65,7 +65,7 @@ await test('Submit đúng một biên nhận; duplicate/legacy sau terminal khô
 });
 await test('Hết giờ vẫn chấm bản máy chủ đã giữ, không lấy đáp án muộn hoặc cần client fence',()=>{
   for(const counter of [70,Number.MAX_SAFE_INTEGER-2]){
-    const f=fixture();f.service.save(f.token,f.id,correct,counter,0);f.setNow(f.started.draft!.deadline+1);
+    const f=fixture(true);f.service.save(f.token,f.id,correct,counter,0);f.setNow(f.started.draft!.deadline+1);
     const done=f.service.save(f.token,f.id,b);
     assert.deepEqual(done.draft!.answers,correct);assert.equal(done.receipts.length,1);assert.equal(done.receipts[0].score,10);assert.equal(done.receipts[0].timedOut,true);assert.equal(done.draft!.clientRevision,counter);
   }
