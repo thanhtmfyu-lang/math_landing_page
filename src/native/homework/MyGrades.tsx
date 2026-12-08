@@ -21,7 +21,7 @@ export default function MyGrades({report,parent=false,childId,onSelect}:{report?
    {selected&&<div className="mtm-grade-detail" aria-live="polite"><h3>{selected.title}</h3><button onClick={()=>setPicked(null)}>Đóng chi tiết</button>
     {!selected.attempts.length&&<p>Chưa làm. Em mở bài để bắt đầu.</p>}{selected.attempts.map((a,i)=><div key={a.number+'-'+i}><h4>Lượt {a.number}: {a.score===null?'Đang chấm':fmt(a.score)+'/10'}</h4><p>{day(a.submittedAt)}</p>
      {a.questions.length?<ul>{a.questions.map(q=><li key={q.number}>{q.part} · Câu {q.number}: {q.earned===null?'Đang chấm':fmt(q.earned)+'/'+fmt(q.maximum)+(q.maximum!==null&&q.earned<q.maximum?' · Cần làm lại':'')}</li>)}</ul>:<p>Chưa có điểm từng câu cho lượt này.</p>}</div>)}
-    {onSelect?<button className="mtm-grade-action" onClick={()=>onSelect(selected.lessonCode)}>Làm lại</button>:<a className="mtm-grade-action" href={'/btvn?buoi='+encodeURIComponent(selected.lessonCode)}>Mở bài để làm lại</a>}
+    {onSelect?<button className="mtm-grade-action" onClick={()=>onSelect(selected.lessonCode)}>Làm lại</button>:<a className="mtm-grade-action" href={'/btvn/cua-em/'+encodeURIComponent(selected.lessonCode)}>Mở bài để làm lại</a>}
    </div>}
    <h3>Thi kết thúc tháng</h3><div className="mtm-grades-scroll"><table><thead><tr><th>Tháng</th><th>Mã đề</th><th>Điểm</th></tr></thead><tbody>{data.monthly.map(m=><tr key={m.month+'-'+m.paper}><td>{m.month.slice(5)+'/'+m.month.slice(0,4)}</td><td>Mã đề {m.paper}</td><td>{m.score===null?'Đang chấm':fmt(m.score)+'/10'}</td></tr>)}</tbody></table></div>{!data.monthly.length&&<p>Chưa có kỳ thi tháng.</p>}
   </>}
