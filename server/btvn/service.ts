@@ -144,7 +144,7 @@ export class HomeworkService {
     this.assertOpen(token);
     let work=this.lessonWork(token);const previous=work.drafts.at(-1),now=this.clock();
     if(previous?.submittedAt===null){
-      if(now<Math.min(previous.deadline,this.monthly(token)?.closesAt??Infinity))return this.state(token);
+      if(!this.monthly(token)||now<Math.min(previous.deadline,this.monthly(token)?.closesAt??Infinity))return this.state(token);
       const submitted=this.submit(token,previous.attemptId,previous.answers);
       // Phải trả bản nộp để adapter commit lượt cũ, kể cả khi chưa được mở lượt kế tiếp.
       if(this.monthly(token)||work.drafts.length>=this.maxAttemptsFor(token)||!this.gradingReadiness(token).valid)return submitted;
@@ -162,7 +162,7 @@ export class HomeworkService {
     const work=this.lessonWork(token),draft=work.drafts.at(-1),now=this.clock();
     if(!draft||draft.attemptId!==id)throw new HomeworkError(409,'Lượt làm không hợp lệ.');
     if(draft.submittedAt!==null)return this.state(token);
-    if(now>=Math.min(draft.deadline,this.monthly(token)?.closesAt??Infinity))return this.submit(token,id,draft.answers);
+    if(this.monthly(token)&&now>=Math.min(draft.deadline,this.monthly(token)?.closesAt??Infinity))return this.submit(token,id,draft.answers);
     if(this.clientWrite(draft,answers,clientRevision,baseRevision,false))return this.state(token);
     const checked=validateDraft({...draft,answers,updatedAt:Math.max(now,draft.updatedAt),revision:Math.max(draft.revision+1,clientRevision??0),...(clientRevision===undefined?{}:{clientRevision})},this.examFor(token));
     if(!checked.ok)throw new HomeworkError(400,'Bài làm không đúng định dạng.');
@@ -173,7 +173,7 @@ export class HomeworkService {
     const work=this.lessonWork(token),draft=work.drafts.at(-1),now=this.clock(),exam=this.examFor(token);
     if(!draft||draft.attemptId!==id)throw new HomeworkError(409,'Lượt làm không hợp lệ.');
     if(draft.submittedAt!==null)return this.state(token);
-    const timedOut=now>=Math.min(draft.deadline,this.monthly(token)?.closesAt??Infinity);
+    const timedOut=!!this.monthly(token)&&now>=Math.min(draft.deadline,this.monthly(token)?.closesAt??Infinity);
     // Server expiry always grades its saved answers, even if an old tab has no
     // edit counter. A live client write must pass the logical edit fence.
     if(!timedOut)this.clientWrite(draft,answers,clientRevision,baseRevision,true);

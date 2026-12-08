@@ -77,6 +77,12 @@ try {
     const reload=mount(storage,{},exam);try{assert.equal(reload.runtime.value.submitted,true);assert.equal(reload.runtime.value.score,undefined);assert.equal(localScoreCalls,0);}finally{reload.runtime.dispose();}
   });
 
+  test('BTVN luôn mở: lượt cũ quá hạn vẫn sửa và nộp chủ động, không tự nộp',()=>{
+    clock=T0;const exam=publicExam(),storage=new FakeStore();seed(storage,exam,T0-9*24*3600000,{'mc-1':'A'});
+    const {runtime}=mount(storage,{untimedHomework:true},exam);
+    try{runtime.value.begin();runtime.flush();tick(runtime);assert.equal(runtime.value.submitted,false);assert.equal(runtime.value.startLabel,'Tiếp tục làm bài');runtime.value.changeAnswer('mc-1','B');runtime.flush();assert.equal(runtime.value.draft.answers['mc-1'],'B');runtime.value.finish(false,true);runtime.flush();assert.equal(runtime.value.submitted,true);}finally{runtime.dispose();}
+  });
+
   test('Nộp thiếu câu có xác nhận và không giả lập điểm',()=>{
     clock=T0;const storage=new FakeStore(),{runtime}=mount(storage);
     try{runtime.value.begin();runtime.flush();runtime.value.changeAnswer('mc-1','B');runtime.flush();runtime.value.finish(false);runtime.flush();assert.equal(runtime.value.confirmation,'submit');assert.equal(runtime.value.submitted,false);runtime.value.finish(false,true);runtime.flush();assert.equal(runtime.value.submitted,true);assert.equal(runtime.value.score,undefined);assert.equal(localScoreCalls,0);}finally{runtime.dispose();}

@@ -87,7 +87,7 @@ function ManagedAttempt({state,gateway,onState,onPendingChange,saverRef,onOpenEs
   const saveStatus=save.failed?'Chưa lưu máy chủ':save.pending?'Chờ máy chủ lưu':savedAnswers>0?`Đã lưu máy chủ · ${savedAnswers}/${state.exam.questions.length} câu có đáp án`:'Đã nhận lượt làm bài · Chưa có đáp án';
   const saveFeedback=!save.failed&&!save.pending&&savedAnswers===0?saveStatus:save.message||notice;
   return <><p className="r106-assessment r106-save-feedback" role="status">{saveFeedback}</p>{save.failed&&!save.closed&&<button disabled={save.saving} onClick={retryHeld}>Gửi lại bài đang giữ</button>}
-    <PracticeAttempt isHomework autoResumeServerDraft exam={state.exam} catalogUrl={location.pathname} contextLabel={state.kind==='kiem-tra'?'Đề kiểm tra':state.kind==='kiem-tra-thang'?'Kiểm tra tháng':'BTVN'} audienceLabel={displayClassName(state)} storeOverride={store}
+    <PracticeAttempt isHomework untimedHomework={state.kind===undefined||state.kind==='btvn'} autoResumeServerDraft exam={state.exam} catalogUrl={location.pathname} contextLabel={state.kind==='kiem-tra'?'Đề kiểm tra':state.kind==='kiem-tra-thang'?'Kiểm tra tháng':'BTVN'} audienceLabel={displayClassName(state)} storeOverride={store}
       homeworkSelfCheck={state.kind==='kiem-tra'||state.kind==='kiem-tra-thang'?undefined:<HomeworkSelfCheckTool selection={checkSelection}/>} onOpenEssay={onOpenEssay}
       saveStatus={save.failed?save.message:saveStatus} savePending={save.pending} onRetrySave={save.failed&&!save.closed?retryHeld:undefined} onAcceptClosed={save.closed?saver.acceptClosed:undefined}
       deadlineAt={state.closesAt} clockOffsetMs={state.serverNow!==undefined&&state.clientReceivedAt!==undefined?state.serverNow-state.clientReceivedAt:0}

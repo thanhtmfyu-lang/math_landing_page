@@ -40,9 +40,9 @@ const validTime=(at:unknown):at is number=>typeof at==='number'&&Number.isSafeIn
 export const deadlineTime=(at:number)=>new Date(at).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
 /** Hạn thật của bài đang chọn có thể chỉ nằm ở state, không có trên thẻ.
  * Không nâng expectedDueAt/lịch dự phòng thành hạn thật, không đổi chấm muộn. */
-export function displayHomeworkDeadline(lesson?:HomeworkLesson,selectedDueAt?:number|null){
+export function displayHomeworkDeadline(lesson?:HomeworkLesson,selectedDueAt?:number|null,now=Date.now()){
   const actual=(lesson?.kind==='kiem-tra-thang'||lesson?.kind==='kiem-tra')?lesson.closesAt:validTime(selectedDueAt)?selectedDueAt:lesson?.dueAt;
-  if(validTime(actual))return ((lesson?.kind==='kiem-tra-thang'||lesson?.kind==='kiem-tra')?'Đóng: ':'Hạn: trước ')+deadlineTime(actual)+' (theo lịch lớp, giờ Việt Nam)';
+  if(validTime(actual))return ((lesson?.kind==='kiem-tra-thang'||lesson?.kind==='kiem-tra')?'Đóng: ':actual<=now?'Đã qua hạn – vẫn nộp được · Hạn: trước ':'Hạn: trước ')+deadlineTime(actual)+' (theo lịch lớp, giờ Việt Nam)';
   if(validTime(lesson?.expectedDueAt))return 'Hạn dự kiến: trước '+deadlineTime(lesson.expectedDueAt)+' (theo lịch lớp, giờ Việt Nam)';
   return MISSING_HOMEWORK_DEADLINE;
 }

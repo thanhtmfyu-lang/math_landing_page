@@ -10,10 +10,10 @@ import {erratumFor} from './practice-errata';
 import type {PracticeAttemptProps} from './attempt-types';
 
 /** Một instance cho mỗi lượt đang mở; RAM, đồng hồ và kiểm xung đột giữ cùng vòng đời. */
-export function usePracticeAttempt({exam,previousExam,storeOverride,questionReader,newAttemptsClosed,onRetake,isHomework=false,autoResumeServerDraft=false,deadlineAt,clockOffsetMs=0,onServerStart,onServerSubmit,serverScore}: PracticeAttemptProps) {
+export function usePracticeAttempt({exam,previousExam,storeOverride,questionReader,newAttemptsClosed,onRetake,isHomework=false,untimedHomework=false,autoResumeServerDraft=false,deadlineAt,clockOffsetMs=0,onServerStart,onServerSubmit,serverScore}: PracticeAttemptProps) {
   const validation={allowQuestionOnly:isHomework};
   const clockNow=()=>Date.now()+clockOffsetMs;
-  const timeLeft=(value:Draft,at:number)=>remainingMs({deadline:Math.min(value.deadline,deadlineAt??Infinity)},at);
+  const timeLeft=(value:Draft,at:number)=>untimedHomework?Infinity:remainingMs({deadline:Math.min(value.deadline,deadlineAt??Infinity)},at);
   const [failedQuestions,setFailedQuestions]=useState<Set<string>>(()=>new Set(exam.questions.filter(q=>q.sourceContent?.questions.some(segment=>segment.privateUnavailable)).map(q=>q.id)));
   const unavailableQuestions=useRef(new Set(failedQuestions));
   const setQuestionAssetReady=(id:string,ready:boolean)=>setFailedQuestions(previous=>{const next=new Set(previous);if(ready)next.delete(id);else next.add(id);return next;});
@@ -110,7 +110,7 @@ export function usePracticeAttempt({exam,previousExam,storeOverride,questionRead
     }
     setConfirmation(null);setMobilePane('answers');
     persist(result.value); // Sets the ref synchronously before another click/tick.
-  }, [exam, persist,deadlineAt,clockOffsetMs,onServerSubmit]);
+  }, [exam, persist,deadlineAt,clockOffsetMs,onServerSubmit,untimedHomework]);
 
   useEffect(() => {
     if (!draft || draft.submittedAt !== null) return;

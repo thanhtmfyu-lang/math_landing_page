@@ -1552,6 +1552,8 @@ function scorebookResult(action, result) {
     lessonCode: r.lessonCode,
     title: r.title,
     date: r.date,
+    kind: r.kind,
+    opensAt: r.opensAt,
     dueAt: r.dueAt,
     expectedDueAt: r.expectedDueAt,
     sourceIdentity: r.sourceIdentity,
