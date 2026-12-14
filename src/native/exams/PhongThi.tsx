@@ -63,9 +63,11 @@ function Sanh({search,onMo}:{search:string;onMo:(l:Luot)=>void}){
  const nhom=useMemo(()=>[...new Set(ds.map(d=>d.nhom))],[ds]);
  const ls=new Map((dm?.lichSu??[]).map(l=>[l.de,l]));
  const ghim=dm?.de.find(d=>d.id===p.get('de'))??null,veLai=(q:string)=>'/btvn?tiep='+encodeURIComponent('/phong-thi-thu'+q);
+ // Mở bằng link ?de= (thi tại lớp): cuộn thẳng tới ô đề để nút bấm nằm trong màn hình điện thoại.
+ useEffect(()=>{if(ghim)document.getElementById('pt-ghim')?.scrollIntoView({block:'start'});},[ghim?.id]);
  return <div className="pt-lobby">
   <div className="pt-main">
-   {ghim&&<section className="hsa-card pt-card pt-ghim" aria-label="Đề làm tại lớp">
+   {ghim&&<section id="pt-ghim" className="hsa-card pt-card pt-ghim" aria-label="Đề làm tại lớp">
     <p className="pt-badges"><span className="is-mtm">Đề làm tại lớp</span><span>{ghim.thoiGian} phút · {ghim.soCau} câu</span></p>
     <h2>{ghim.tieuDe}</h2>{ghim.moTa&&<p className="pt-desc">{ghim.moTa}</p>}
     {ls.get(ghim.id)&&<p className="pt-done">Em đã nộp: <strong>{so(ls.get(ghim.id)!.diem)}/{so(ls.get(ghim.id)!.thang)}</strong></p>}
