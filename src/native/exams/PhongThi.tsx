@@ -62,8 +62,17 @@ function Sanh({search,onMo}:{search:string;onMo:(l:Luot)=>void}){
  const ds=useMemo(()=>(dm?.de??[]).filter(d=>d.loai===loai),[dm,loai]);
  const nhom=useMemo(()=>[...new Set(ds.map(d=>d.nhom))],[ds]);
  const ls=new Map((dm?.lichSu??[]).map(l=>[l.de,l]));
+ const ghim=dm?.de.find(d=>d.id===p.get('de'))??null,veLai=(q:string)=>'/btvn?tiep='+encodeURIComponent('/phong-thi-thu'+q);
  return <div className="pt-lobby">
   <div className="pt-main">
+   {ghim&&<section className="hsa-card pt-card pt-ghim" aria-label="Đề làm tại lớp">
+    <p className="pt-badges"><span className="is-mtm">Đề làm tại lớp</span><span>{ghim.thoiGian} phút · {ghim.soCau} câu</span></p>
+    <h2>{ghim.tieuDe}</h2>{ghim.moTa&&<p className="pt-desc">{ghim.moTa}</p>}
+    {ls.get(ghim.id)&&<p className="pt-done">Em đã nộp: <strong>{so(ls.get(ghim.id)!.diem)}/{so(ls.get(ghim.id)!.thang)}</strong></p>}
+    <p className="hsa-actions">{ghim.quyen.mo?<button type="button" className="hsa-primary" disabled={!!busy} onClick={()=>void mo(ghim.id)}>{busy===ghim.id?'Đang mở đề…':ls.get(ghim.id)?'Làm lại':'Vào làm bài'}</button>
+     :<Link className="hsa-primary" href={veLai('?de='+encodeURIComponent(ghim.id))}>Đăng nhập tài khoản BTVN để làm bài</Link>}</p>
+    {!ghim.quyen.mo&&<p className="pt-desc">Dùng đúng tài khoản em vẫn làm BTVN. Đăng nhập xong máy tự đưa em quay lại đề này.</p>}
+   </section>}
    {dm?.dot&&dm.dot.length>0&&<DotThi ds={dm.dot} busy={busy} onMo={mo} onDoi={tai}/>}
    <nav className="hsa-picker pt-tabs" aria-label="Kỳ thi">{PT_LOAI.map(l=><a key={l} href={'?loai='+l} aria-current={l===loai?'page':undefined} onClick={e=>{e.preventDefault();setLoai(l);history.replaceState(null,'','?loai='+l);}}>{PT_LOAI_TEN[l]}<small>{(dm?.de??[]).filter(d=>d.loai===l).length} đề</small></a>)}</nav>
    <p className="pt-format">{loai==='thpt'?'Cấu trúc từ 2025: Phần I 12 câu trắc nghiệm (0,25 điểm/câu), Phần II 4 câu đúng sai (tối đa 1 điểm/câu), Phần III 6 câu trả lời ngắn (0,5 điểm/câu). 90 phút, thang 10.'
@@ -79,7 +88,7 @@ function Sanh({search,onMo}:{search:string;onMo:(l:Luot)=>void}){
      <h3>{d.tieuDe}</h3><p className="pt-src">{d.nguon}</p>{d.moTa&&<p className="pt-desc">{d.moTa}</p>}
      {l&&<p className="pt-done">Lần gần nhất: <strong>{so(l.diem)}/{so(l.thang)}</strong> · đúng {l.dung}/{l.tong}</p>}
      <p className="hsa-actions">{d.quyen.mo?<button type="button" className="hsa-primary" disabled={!!busy} onClick={()=>void mo(d.id)}>{busy===d.id?'Đang mở đề…':l?'Làm lại':'Vào thi'}</button>
-      :d.quyen.lyDo==='hoc-sinh-mtm'?<Link className="hsa-ghost" href="/btvn">Đăng nhập mã học sinh</Link>:<a className="hsa-ghost" href="#tai-khoan">Mở bằng gói luyện đề</a>}</p>
+      :d.quyen.lyDo==='hoc-sinh-mtm'?<Link className="hsa-ghost" href={veLai('?loai='+loai)}>Đăng nhập mã học sinh</Link>:<a className="hsa-ghost" href="#tai-khoan">Mở bằng gói luyện đề</a>}</p>
     </li>;})}
    </ul></section>)}
    {dm?.lichSu&&dm.lichSu.length>0&&<LichSuDiem ls={dm.lichSu} de={dm.de}/>}

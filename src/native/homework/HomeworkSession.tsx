@@ -2,6 +2,7 @@ import {studentSessionChanged} from '../../components/student-appearance';
 import {LoadingCards} from '../../components/LoadingCards';
 import HomeworkBrowserHelp from './HomeworkBrowserHelp';
 import {Link} from '../../migration/navigation';
+import {phongThiTiep} from '../exams/phong-thi-tiep';
 import {createAssetRenewal,mergeHomeworkSave,mergeHomeworkRenewal,homeworkServerNow} from './asset-renewal';
 import {scheduleOpeningRefresh,mergeOpeningState} from './opening-refresh';
 import {useContext,useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
@@ -244,7 +245,7 @@ export default function HomeworkSession({pathname,profileControl}:{pathname:stri
     setBusy(true);setNotice('');try{
       const next=await gateway.call(action,action==='login'?{gate:input,...(remember!==undefined?{remember}:{})}:{});
       if(!mounted.current||sessionGeneration.current!==generation+(action==='login'?1:0))return;
-      completed=true;setState(next);setRoom(action==='start'||linkedLesson(next)||!!next.draft);setGate({fullName:'',phone:'',className:''});setStudentCode('');setPinMode('enter');
+      completed=true;if(action==='login'){const tiep=phongThiTiep(location.search);if(tiep){location.assign(tiep);return;}}setState(next);setRoom(action==='start'||linkedLesson(next)||!!next.draft);setGate({fullName:'',phone:'',className:''});setStudentCode('');setPinMode('enter');
     }catch(error){if(current()){const message=error instanceof Error?error.message:'Chưa kết nối được máy chủ. Em thử lại sau.';if(message==='PIN_SETUP')setPinMode('setup');else if(message==='PIN_REQUIRED')setPinMode('enter');setNotice(message==='PIN_SETUP'?PIN_SETUP_NOTICE:message==='PIN_REQUIRED'?PIN_REQUIRED_NOTICE:message);}}finally{if(mounted.current&&(current()||completed))setBusy(false);}
   };
   const selectLesson=async(code:string)=>{
@@ -281,3 +282,4 @@ export default function HomeworkSession({pathname,profileControl}:{pathname:stri
     </details>}
   </section>;
 }
+
