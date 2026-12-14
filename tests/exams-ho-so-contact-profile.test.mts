@@ -48,6 +48,7 @@ for(const html of [render(HomeConsultation),render(FloatingContact,{pathname:'/'
 assert.match(render(HomeConsultation),/>Tư vấn lớp học qua Zalo<\/span>/);
 assert.match(render(FloatingContact,{pathname:'/'}),/mtm-home-consultation-dock/);
 for(const route of ['/btvn','/btvn/bai-thu','/quan-tri/btvn','/thi-thu/de-thu']){assert.equal(contactAllowed(route),false);assert.equal(render(FloatingContact,{pathname:route}),'');}
+assert.equal(contactAllowed('/phong-thi-thu','?de=tai-lop-15p-lop11'),false);assert.equal(contactAllowed('/phong-thi-thu','?loai=hsa'),true);
 const home=readFileSync(join(root,'src/migration/Home.tsx'),'utf8');assert.ok(home.indexOf('<HomeConsultation/>')<home.indexOf('<R106Hero/>'));
 const css=readFileSync(join(root,'src/components/home-consultation.css'),'utf8');
 assert.match(css,/@media\(max-width:760px\)/);assert.match(css,/position:fixed/);assert.match(css,/safe-area-inset-bottom/);assert.match(css,/padding-bottom:calc\(84px/);assert.match(css,/background:#ffcf24/);
