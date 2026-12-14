@@ -49,4 +49,7 @@ select jsonb_build_object(
    'bai',(select count(*) from mtm_phong_thi.luot where dot='ks-hk1-2026' and not qua_gio),
    'baiMtm',(select count(*) from mtm_phong_thi.luot l where l.dot='ks-hk1-2026' and not l.qua_gio and (l.hoc_sinh is not null or exists(select 1 from mtm_phong_thi.dang_ky_dot d where d.dot=l.dot and d.sbd=l.sbd and d.hoc_sinh is not null))),
    'quaGio',(select count(*) from mtm_phong_thi.luot where dot='ks-hk1-2026' and qua_gio)),
+  -- Thi tại lớp 15–16/12 (đề ngắn 15 phút): số bài và số em đã nộp theo đề (chỉ số tổng).
+  'taiLop',(select coalesce(jsonb_object_agg(de,x),'{}'::jsonb) from (select de,jsonb_build_object('bai',count(*),'em',count(distinct coalesce(hoc_sinh::text,nguoi)),'emMtm',count(distinct hoc_sinh)) x
+   from mtm_phong_thi.luot where de like 'tai-lop-15p-%' group by de) t),
  'soPheu',public.mtm_pt_so_pheu(date '__TU__',date '__DEN__')) as so;
