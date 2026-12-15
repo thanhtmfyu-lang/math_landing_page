@@ -1,6 +1,7 @@
 # Thử đường học sinh cho đề làm tại lớp trên web thật, bằng tài khoản thử is_test "QA Thử 2K10/2K11" (không đụng HS thật).
 # Đặt lại PIN của đúng 2 tài khoản thử → đăng nhập với PIN ngẫu nhiên (che trong log) → mở đề, nộp → đặt lại PIN lần nữa
-# và xóa lượt thi của tài khoản thử (không vào số đếm). Log chỉ in ĐẠT/LỖI.
+# và xóa lượt thi của tài khoản thử (không vào số đếm). Kèm thử Góc phụ huynh (ghép con thử, PIN, PIN sai), xóa tài khoản PH thử sau.
+# Log chỉ in ĐẠT/LỖI.
 name: Thử thi tại lớp
 
 on:
@@ -35,6 +36,7 @@ jobs:
            if (select count(*) from mtm_hw_private.students where is_test and source_identity in ('qa:is-test:20261029:2','qa:is-test:20261029:3'))<>2 then raise exception 'THU: khong thay 2 tai khoan thu'; end if;
            delete from mtm_hw_private.student_pins p using mtm_hw_private.students s
             where s.id=p.student_id and s.is_test and s.source_identity in ('qa:is-test:20261029:2','qa:is-test:20261029:3');
+           delete from mtm_hw_private.parent_accounts where phone in ('0000000092','0000000093');
           end $x$;
           SQL
           jq -Rs '{query: .}' /tmp/dat.sql > /tmp/dat.json
@@ -54,6 +56,7 @@ jobs:
            where s.id=p.student_id and s.is_test and s.source_identity in ('qa:is-test:20261029:2','qa:is-test:20261029:3');
           delete from mtm_phong_thi.luot l using mtm_hw_private.students s
            where s.id=l.hoc_sinh and s.is_test and s.source_identity in ('qa:is-test:20261029:2','qa:is-test:20261029:3') and l.de like 'tai-lop-15p-%';
+          delete from mtm_hw_private.parent_accounts where phone in ('0000000092','0000000093');
           SQL
           jq -Rs '{query: .}' /tmp/don.sql > /tmp/don.json
           code=$(curl -sS -o /tmp/r.json -w '%{http_code}' -X POST "https://api.supabase.com/v1/projects/$PROJECT_REF/database/query" \
