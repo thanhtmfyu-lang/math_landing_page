@@ -52,4 +52,26 @@ select jsonb_build_object(
   -- Thi tại lớp 15–16/12 (đề ngắn 15 phút): số bài và số em đã nộp theo đề (chỉ số tổng).
   'taiLop',(select coalesce(jsonb_object_agg(de,x),'{}'::jsonb) from (select de,jsonb_build_object('bai',count(*),'em',count(distinct coalesce(hoc_sinh::text,nguoi)),'emMtm',count(distinct hoc_sinh)) x
    from mtm_phong_thi.luot where de like 'tai-lop-15p-%' group by de) t),
+ -- Góc phụ huynh: độ mới dữ liệu (điểm danh, BTVN, điểm thi) và tài khoản PH, chỉ số tổng, bỏ HS thử.
+ 'duLieuPh',(with hn as (select (now() at time zone 'Asia/Ho_Chi_Minh')::date d),
+  dd as (select a.* from mtm_hw_private.attendance a join mtm_hw_private.students s on s.id=a.student_id where not s.is_test),
+  nb as (select (e->>'submittedAt')::numeric ms from mtm_hw_private.btvn_work w join mtm_hw_private.students s on s.id=w.student_id
+   cross join lateral jsonb_array_elements(w.receipts) e where not s.is_test and jsonb_typeof(w.receipts)='array' and jsonb_typeof(e->'submittedAt')='number')
+  select jsonb_build_object(
+  'gioKiem',to_char(now() at time zone 'Asia/Ho_Chi_Minh','YYYY-MM-DD HH24:MI'),
+  'ddBuoiMoiNhat',(select max(session_date)::text from dd,hn where status<>'du_kien' and session_date<=hn.d),
+  'ddGhiMoiNhat',(select to_char(max(updated_at) at time zone 'Asia/Ho_Chi_Minh','YYYY-MM-DD HH24:MI') from dd where status<>'du_kien'),
+  'ddTheoNgay',(select coalesce(jsonb_object_agg(d,so),'{}'::jsonb) from (select session_date::text d,count(*) filter (where status<>'du_kien') so from dd,hn where session_date between hn.d-7 and hn.d group by 1) x),
+  'ddDuKienQuaNgay',(select coalesce(jsonb_object_agg(d,so),'{}'::jsonb) from (select session_date::text d,count(*) so from dd,hn where status='du_kien' and session_date between hn.d-7 and hn.d-1 group by 1) x),
+  'btvnNopMoiNhat',(select to_char(to_timestamp(max(ms)/1000) at time zone 'Asia/Ho_Chi_Minh','YYYY-MM-DD HH24:MI') from nb),
+  'btvnNop7Ngay',(select count(*) from nb where ms>=extract(epoch from now()-interval '7 days')*1000),
+  'thiNgayMoiNhat',(select max(test_date)::text from mtm_hw_private.paper_scores where superseded_by is null),
+  'thiGhiMoiNhat',(select to_char(max(created_at) at time zone 'Asia/Ho_Chi_Minh','YYYY-MM-DD HH24:MI') from mtm_hw_private.paper_scores),
+  'phTaiKhoan',(select count(*) from mtm_hw_private.parent_accounts),
+  'phTaiKhoan7Ngay',(select count(*) from mtm_hw_private.parent_accounts where created_at>=now()-interval '7 days'),
+  'phCoCon',(select count(distinct phone) from mtm_hw_private.parent_links),
+  'phSaiPin',(select count(*) from mtm_hw_private.parent_accounts where failed>0),
+  'phDangKhoa',(select count(*) from mtm_hw_private.parent_accounts where locked_until>now()),
+  'phMangDangKhoa',(select count(*) from mtm_hw_private.parent_net_limits where locked_until>now()),
+  'phPhienConHan',(select count(*) from mtm_hw_private.parent_sessions where revoked_at is null and expires_at>now()))),
  'soPheu',public.mtm_pt_so_pheu(date '__TU__',date '__DEN__')) as so;
