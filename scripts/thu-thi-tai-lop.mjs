@@ -1,0 +1,43 @@
+// Thử đường học sinh thật cho đề làm tại lớp (chạy trong GitHub Actions, Node 22): đăng nhập BTVN bằng tài khoản thử is_test
+// (PIN mới do workflow sinh ngẫu nhiên, không in) → danh mục phòng thi thấy đề mở → mở đề → nộp → có điểm thang 10.
+// Chỉ in ĐẠT/LỖI từng bước, không in đề, đáp án, PIN hay phiên. Mã thoát 1 khi có bước lỗi.
+const GOC = process.env.MTM_WEB_GOC || 'https://minhthanhmath.vn';
+const PIN = process.env.QA_PIN || '';
+const THU = [
+  {ten: 'QA Thử 2K10', sdt: '0000000092', lop: '2K10 9+', de: 'tai-lop-15p-lop11'},
+  {ten: 'QA Thử 2K11', sdt: '0000000093', lop: '2K11 9+', de: 'tai-lop-15p-lop10'},
+];
+if (!/^[0-9]{6}$/.test(PIN)) { console.log('LỖI: thiếu QA_PIN 6 số'); process.exit(1); }
+let loi = 0;
+const ghi = (ok, buoc, them = '') => { if (!ok) loi = 1; console.log(`${ok ? 'ĐẠT' : 'LỖI'} | ${buoc}${them ? ' | ' + them : ''}`); };
+async function goi(path, body, cookie) {
+  const res = await fetch(GOC + path, {method: body ? 'POST' : 'GET', signal: AbortSignal.timeout(20000),
+    headers: {'content-type': 'application/json', 'user-agent': 'mtm-thu-thi-tai-lop', ...(cookie ? {cookie} : {})}, ...(body ? {body: JSON.stringify(body)} : {})});
+  let json = null; try { json = await res.json(); } catch { /* không phải JSON */ }
+  const set = res.headers.getSetCookie?.() ?? [];
+  return {status: res.status, json, set};
+}
+const tom = (j) => String(j?.message ?? j?.error ?? '').slice(0, 160);
+for (const t of THU) {
+  const k = t.lop + ' / ' + t.de;
+  try {
+    let r = await goi('/api/btvn', {action: 'login', gate: {fullName: t.ten, phone: t.sdt, className: t.lop, newPin: PIN}});
+    if (r.status === 428) r = await goi('/api/btvn', {action: 'login', gate: {fullName: t.ten, phone: t.sdt, className: t.lop, pin: PIN}});
+    const cookie = r.set.map(c => c.split(';')[0]).filter(c => /=./.test(c)).join('; ');
+    ghi(r.status === 200 && !!cookie, k + ' · 1 đăng nhập BTVN', r.status === 200 ? '' : 'HTTP ' + r.status + ' ' + tom(r.json));
+    if (r.status !== 200 || !cookie) continue;
+    const dm = await goi('/api/phong-thi', null, cookie);
+    const the = dm.json?.de?.find?.(d => d.id === t.de);
+    ghi(dm.status === 200 && !!the, k + ' · 2 danh mục có đề', the ? '' : 'HTTP ' + dm.status);
+    ghi(!!the?.quyen?.mo, k + ' · 3 nhận ra học sinh MTM, đề mở', the?.quyen?.mo ? '' : 'quyen=' + JSON.stringify(the?.quyen ?? null));
+    const mo = await goi('/api/phong-thi', {action: 'mo', de: t.de}, cookie);
+    const soCau = mo.json?.de?.cau?.length ?? 0;
+    ghi(mo.status === 200 && !!mo.json?.ve && soCau === 10, k + ' · 4 mở đề', mo.status === 200 ? soCau + ' câu, ' + (mo.json?.de?.thoiGian ?? '?') + ' phút' : 'HTTP ' + mo.status + ' ' + tom(mo.json));
+    if (mo.status !== 200) continue;
+    const nop = await goi('/api/phong-thi', {action: 'nop', de: t.de, ve: mo.json.ve, traLoi: {}, thoiGian: {}}, cookie);
+    const kq = nop.json?.ketQua;
+    ghi(nop.status === 200 && kq?.thangDiem === 10 && kq?.tong === 10, k + ' · 5 nộp bài, chấm thang 10', nop.status === 200 ? 'thang ' + kq?.thangDiem + ', ' + kq?.tong + ' câu' : 'HTTP ' + nop.status + ' ' + tom(nop.json));
+    await goi('/api/btvn', {action: 'logout'}, cookie);
+  } catch (e) { ghi(false, k, String(e?.cause?.code || e?.name || e)); }
+}
+process.exit(loi);

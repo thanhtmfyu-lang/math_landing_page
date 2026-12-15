@@ -1,0 +1,61 @@
+# Thử đường học sinh cho đề làm tại lớp trên web thật, bằng tài khoản thử is_test "QA Thử 2K10/2K11" (không đụng HS thật).
+# Đặt lại PIN của đúng 2 tài khoản thử → đăng nhập với PIN ngẫu nhiên (che trong log) → mở đề, nộp → đặt lại PIN lần nữa
+# và xóa lượt thi của tài khoản thử (không vào số đếm). Log chỉ in ĐẠT/LỖI.
+name: Thử thi tại lớp
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: thu-thi-tai-lop
+  cancel-in-progress: false
+
+jobs:
+  thu:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      PROJECT_REF: egljwujhgdapaxyrjskj
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+      - name: Đặt lại PIN tài khoản thử
+        id: dat
+        run: |
+          [ -n "$SUPABASE_ACCESS_TOKEN" ] || { echo "Chưa có secret SUPABASE_ACCESS_TOKEN"; exit 1; }
+          pin=$(shuf -i 100000-999999 -n 1); while [[ "$pin" =~ ^(.)\1{5}$ ]]; do pin=$(shuf -i 100000-999999 -n 1); done
+          echo "::add-mask::$pin"; echo "pin=$pin" >> "$GITHUB_OUTPUT"
+          cat > /tmp/dat.sql <<'SQL'
+          do $x$ begin
+           if (select count(*) from mtm_hw_private.students where is_test and source_identity in ('qa:is-test:20261029:2','qa:is-test:20261029:3'))<>2 then raise exception 'THU: khong thay 2 tai khoan thu'; end if;
+           delete from mtm_hw_private.student_pins p using mtm_hw_private.students s
+            where s.id=p.student_id and s.is_test and s.source_identity in ('qa:is-test:20261029:2','qa:is-test:20261029:3');
+          end $x$;
+          SQL
+          jq -Rs '{query: .}' /tmp/dat.sql > /tmp/dat.json
+          code=$(curl -sS -o /tmp/r.json -w '%{http_code}' -X POST "https://api.supabase.com/v1/projects/$PROJECT_REF/database/query" \
+            -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H 'Content-Type: application/json' --data @/tmp/dat.json)
+          [ "$code" -ge 200 ] && [ "$code" -lt 300 ] || { echo "LỖI đặt lại PIN (HTTP $code)"; exit 1; }
+          echo "ĐẠT | đặt lại PIN 2 tài khoản thử"
+      - name: Thử đường học sinh
+        env:
+          QA_PIN: ${{ steps.dat.outputs.pin }}
+        run: node scripts/thu-thi-tai-lop.mjs
+      - name: Dọn (PIN, lượt thi của tài khoản thử)
+        if: always()
+        run: |
+          cat > /tmp/don.sql <<'SQL'
+          delete from mtm_hw_private.student_pins p using mtm_hw_private.students s
+           where s.id=p.student_id and s.is_test and s.source_identity in ('qa:is-test:20261029:2','qa:is-test:20261029:3');
+          delete from mtm_phong_thi.luot l using mtm_hw_private.students s
+           where s.id=l.hoc_sinh and s.is_test and s.source_identity in ('qa:is-test:20261029:2','qa:is-test:20261029:3') and l.de like 'tai-lop-15p-%';
+          SQL
+          jq -Rs '{query: .}' /tmp/don.sql > /tmp/don.json
+          code=$(curl -sS -o /tmp/r.json -w '%{http_code}' -X POST "https://api.supabase.com/v1/projects/$PROJECT_REF/database/query" \
+            -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H 'Content-Type: application/json' --data @/tmp/don.json)
+          [ "$code" -ge 200 ] && [ "$code" -lt 300 ] && echo "ĐẠT | dọn tài khoản thử" || { echo "LỖI dọn (HTTP $code)"; exit 1; }
