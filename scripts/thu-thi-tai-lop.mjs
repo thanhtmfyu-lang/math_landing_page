@@ -1,7 +1,10 @@
 // Thử đường học sinh thật cho đề làm tại lớp (chạy trong GitHub Actions, Node 22): đăng nhập BTVN bằng tài khoản thử is_test
 // (PIN mới do workflow sinh ngẫu nhiên, không in) → danh mục phòng thi thấy đề mở → mở đề → nộp → có điểm thang 10.
 // Chỉ in ĐẠT/LỖI từng bước, không in đề, đáp án, PIN hay phiên. Mã thoát 1 khi có bước lỗi.
-const GOC = process.env.MTM_WEB_GOC || 'https://minhthanhmath.vn';
+let GOC = process.env.MTM_WEB_GOC || 'https://minhthanhmath.vn';
+// Máy chủ chỉ nhận POST có Origin đúng tên miền đang phục vụ; tên miền chính có thể chuyển hướng (www), nên lấy gốc sau chuyển hướng.
+try { GOC = new URL((await fetch(GOC + '/phong-thi-thu', {redirect: 'follow', signal: AbortSignal.timeout(20000)})).url).origin; } catch { /* giữ gốc cũ */ }
+console.log('Gốc web: ' + GOC);
 const PIN = process.env.QA_PIN || '';
 const THU = [
   {ten: 'QA Thử 2K10', sdt: '0000000092', lop: '2K10 9+', de: 'tai-lop-15p-lop11'},
@@ -11,11 +14,11 @@ if (!/^[0-9]{6}$/.test(PIN)) { console.log('LỖI: thiếu QA_PIN 6 số'); proc
 let loi = 0;
 const ghi = (ok, buoc, them = '') => { if (!ok) loi = 1; console.log(`${ok ? 'ĐẠT' : 'LỖI'} | ${buoc}${them ? ' | ' + them : ''}`); };
 async function goi(path, body, cookie) {
-  const res = await fetch(GOC + path, {method: body ? 'POST' : 'GET', signal: AbortSignal.timeout(20000),
+  const res = await fetch(GOC + path, {redirect: 'manual', method: body ? 'POST' : 'GET', signal: AbortSignal.timeout(20000),
     headers: {'content-type': 'application/json', 'user-agent': 'mtm-thu-thi-tai-lop', origin: GOC, ...(cookie ? {cookie} : {})}, ...(body ? {body: JSON.stringify(body)} : {})});
   let json = null; try { json = await res.json(); } catch { /* không phải JSON */ }
   const set = res.headers.getSetCookie?.() ?? [];
-  return {status: res.status, json, set};
+  return {status: res.status, json, set, noi: res.headers.get('location') || ''};
 }
 const tom = (j) => String(j?.message ?? j?.error ?? '').slice(0, 160);
 for (const t of THU) {
@@ -24,7 +27,7 @@ for (const t of THU) {
     let r = await goi('/api/btvn', {action: 'login', gate: {fullName: t.ten, phone: t.sdt, className: t.lop, newPin: PIN}});
     if (r.status === 428) r = await goi('/api/btvn', {action: 'login', gate: {fullName: t.ten, phone: t.sdt, className: t.lop, pin: PIN}});
     const cookie = r.set.map(c => c.split(';')[0]).filter(c => /=./.test(c)).join('; ');
-    ghi(r.status === 200 && !!cookie, k + ' · 1 đăng nhập BTVN', r.status === 200 ? '' : 'HTTP ' + r.status + ' ' + tom(r.json));
+    ghi(r.status === 200 && !!cookie, k + ' · 1 đăng nhập BTVN', r.status === 200 ? '' : 'HTTP ' + r.status + ' ' + tom(r.json) + (r.noi ? ' → ' + r.noi : ''));
     if (r.status !== 200 || !cookie) continue;
     const dm = await goi('/api/phong-thi', null, cookie);
     const the = dm.json?.de?.find?.(d => d.id === t.de);
