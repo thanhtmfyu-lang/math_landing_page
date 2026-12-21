@@ -22,9 +22,11 @@ async function chay() {
   const dong = [];
   const ghi = (muc, r, dat, ghiChu = '') => dong.push({muc, status: r.status, ms: r.ms, dat, ghiChu: ghiChu || r.loi || ''});
   for (const p of TRANG) {
-    const r = await mo(GOC + p);
+    let r = await mo(GOC + p), lan1 = '';
+    // Một lần chậm lẻ (thường là lượt đầu của máy chạy: tra DNS, bắt tay TLS) không phải web chậm: đo lại 1 lần, chỉ báo khi vẫn chậm.
+    if (r.status === 200 && r.ms >= CHAM_MS) { lan1 = `lần 1 ${r.ms} ms`; r = await mo(GOC + p); }
     const dat = r.status === 200 && r.body.includes('id="root"');
-    ghi(p, r, dat && r.ms < CHAM_MS, dat && r.ms >= CHAM_MS ? 'chậm' : '');
+    ghi(p, r, dat && r.ms < CHAM_MS, [dat && r.ms >= CHAM_MS ? 'chậm' : '', lan1].filter(Boolean).join(', '));
   }
   // Bản build phải tải được: lấy file JS chính từ trang chủ.
   const home = await mo(GOC + '/');
