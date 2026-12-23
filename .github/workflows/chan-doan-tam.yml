@@ -1,0 +1,28 @@
+# Chẩn đoán tạm 23/12 (chỉ đọc, chỉ in số đo, không in dữ liệu HS). Xóa sau khi xong.
+name: Chẩn đoán BTVN tạm
+on:
+  push:
+    branches: [chan-doan-btvn-23-12]
+permissions:
+  contents: read
+jobs:
+  doc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      PROJECT_REF: egljwujhgdapaxyrjskj
+    steps:
+      - name: Đọc số đo
+        run: |
+          q(){ body=$(jq -n --arg q "$1" '{query:$q}'); curl -sS -X POST "https://api.supabase.com/v1/projects/$PROJECT_REF/database/query" -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H 'Content-Type: application/json' --data "$body" | jq -c '.[]? // .' ; }
+          echo "== Bai sua/dang tu 20/12 =="
+          q "select l.code,l.kind,l.active,l.is_test,cardinality(l.class_ids) lop,octet_length(l.exam::text) exam_b,octet_length(l.material::text) mat_b,jsonb_typeof(l.exam) et,to_char(l.updated_at at time zone 'Asia/Ho_Chi_Minh','DD/MM HH24:MI') sua from mtm_hw_private.btvn_lessons l where l.updated_at>'2026-12-20' order by l.updated_at"
+          echo "== Bai lon nhat dang mo =="
+          q "select code,octet_length(exam::text) exam_b,octet_length(material::text) mat_b from mtm_hw_private.btvn_lessons where active order by octet_length(exam::text)+octet_length(material::text) desc limit 8"
+          echo "== Truy van dang chay >3s =="
+          q "select state,wait_event_type,wait_event,round(extract(epoch from clock_timestamp()-query_start)) giay,left(regexp_replace(query,'[0-9a-f]{20,}','***','g'),120) q from pg_stat_activity where state<>'idle' and pid<>pg_backend_pid() and clock_timestamp()-query_start>interval '3 seconds' order by query_start limit 15"
+          echo "== So ket noi theo trang thai =="
+          q "select state,count(*) from pg_stat_activity group by 1"
+          echo "== Ham btvn cham nhat =="
+          q "select left(regexp_replace(query,'\s+',' ','g'),90) q,calls,round(mean_exec_time) tb_ms,round(max_exec_time) max_ms from extensions.pg_stat_statements where query ilike '%btvn%' order by mean_exec_time desc limit 12"
