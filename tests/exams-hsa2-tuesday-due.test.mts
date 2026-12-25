@@ -17,5 +17,5 @@ for(const label of labels){
  for(const [day,due] of cases)assert.equal(plannedDueAt(label,day,undefined,old),due);
 }
 assert.equal(plannedDueAt('2K9 HSA (CN)','2026-12-06'),'2026-12-13T16:30:00+07:00');
-assert.equal(plannedDueAt('2K9 XPT','2026-12-01'),'2026-12-08T19:00:00+07:00');
+assert.equal(plannedDueAt('2K9 XPT','2026-12-01'),'2026-12-03T19:00:00+07:00');
 console.log('HSA.2: 2 slots, old/new schedule caches, cutoff, next-session deadlines, year boundary and unrelated classes passed.');

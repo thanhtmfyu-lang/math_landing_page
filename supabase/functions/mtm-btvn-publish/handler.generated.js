@@ -844,7 +844,7 @@ var class_rules_default = {
   timezone: "Asia/Ho_Chi_Minh",
   notes: [
     "C\u1EB7p T4-T5 m\u1EDF sau T4; 2K10 Th\u1EE9 3, 6 h\u1EA1n c\xF9ng th\u1EE9 tu\u1EA7n sau theo hai gi\u1EA3 \u0111\u1ECBnh trong thi\u1EBFt k\u1EBF \u0111\u1EE3t 24.",
-    "Anh Th\xE0nh 28/10 22:44: b\xE0i giao \u1EDF ca th\u1EE9 X c\u1EE7a l\u1EDBp/th\u1EA7y n\xE0o th\xEC h\u1EA1n l\xE0 ca th\u1EE9 X tu\u1EA7n sau c\u1EE7a ch\xEDnh l\u1EDBp/th\u1EA7y \u0111\xF3 (2K9 9+/8+ b\u1ECF h\u1EA1n theo c\u1EB7p bu\u1ED5i; 2K9 XPT T3\u2192T3, T5\u2192T5)."
+    "L\u1ECBch h\u1EA1n c\u1ED1 \u0111\u1ECBnh anh Th\xE0nh 10\u201311/11 (th\u1EAFng lu\u1EADt 28/10): 2K9 9+/8+ theo c\u1EB7p bu\u1ED5i (b\xE0i c\u1EB7p T2/T3 \u2192 h\u1EA1n T4/T5; T4/T5 \u2192 T6/T7; T6/T7 \u2192 T2/T3 tu\u1EA7n sau); 2K9 XPT T2\u2192T2 tu\u1EA7n sau, T3\u2192T5 c\xF9ng tu\u1EA7n, T5\u2192T3 tu\u1EA7n sau; l\u1EDBp kh\xE1c c\xF9ng th\u1EE9 tu\u1EA7n sau."
   ],
   classes: {
     "2K9 9+": {
@@ -864,27 +864,27 @@ var class_rules_default = {
         type: "map",
         days: {
           "1": {
-            weekday: 1,
-            weeks: 1
+            weekday: 3,
+            weeks: 0
           },
           "2": {
-            weekday: 1,
-            weeks: 1
+            weekday: 3,
+            weeks: 0
           },
           "3": {
-            weekday: 3,
-            weeks: 1
+            weekday: 5,
+            weeks: 0
           },
           "4": {
-            weekday: 3,
-            weeks: 1
+            weekday: 5,
+            weeks: 0
           },
           "5": {
-            weekday: 5,
+            weekday: 1,
             weeks: 1
           },
           "6": {
-            weekday: 5,
+            weekday: 1,
             weeks: 1
           }
         }
@@ -918,11 +918,11 @@ var class_rules_default = {
             weeks: 1
           },
           "2": {
-            weekday: 2,
-            weeks: 1
+            weekday: 4,
+            weeks: 0
           },
           "4": {
-            weekday: 4,
+            weekday: 2,
             weeks: 1
           }
         }
@@ -945,27 +945,27 @@ var class_rules_default = {
         type: "map",
         days: {
           "1": {
-            weekday: 2,
-            weeks: 1
+            weekday: 4,
+            weeks: 0
           },
           "2": {
-            weekday: 2,
-            weeks: 1
+            weekday: 4,
+            weeks: 0
           },
           "3": {
-            weekday: 4,
-            weeks: 1
+            weekday: 6,
+            weeks: 0
           },
           "4": {
-            weekday: 4,
-            weeks: 1
+            weekday: 6,
+            weeks: 0
           },
           "5": {
-            weekday: 6,
+            weekday: 2,
             weeks: 1
           },
           "6": {
-            weekday: 6,
+            weekday: 2,
             weeks: 1
           }
         }
