@@ -59,7 +59,8 @@ function Status({upload,onPreview}:{upload:LessonUpload;onPreview?:()=>void}){
 export function SimpleUploadWorkspace({data,owner,onRefresh,onSignOut,qaMode=false,selfQaMode=false}:{data:UploadDashboard;owner:string;onRefresh:()=>Promise<void>;onSignOut:()=>void;qaMode?:boolean;selfQaMode?:boolean}){
   const pendingScope=selfQaMode?SELF_QA_PENDING:qaMode?QA_INTAKE.pendingScope:undefined;
   const first=nearestSession(data.sessions),[picked,setPicked]=useState(first?sessionKey(first):'');
-  const [tab,setTab]=useState<'upload'|'history'|'end-session'>('upload'),[historyOpened,setHistoryOpened]=useState(false);
+  const openHistory=typeof window!=='undefined'&&new URLSearchParams(window.location?.search??'').get('xem')==='diem';
+  const [tab,setTab]=useState<'upload'|'history'|'end-session'>(openHistory?'history':'upload'),[historyOpened,setHistoryOpened]=useState(openHistory);
   const [previewId,setPreviewId]=useState<string|null>(null);
   const closePreview=useCallback(()=>setPreviewId(null),[]);
   const loadHistory=useCallback((query:StaffHistoryQuery)=>staffHistory(owner,query),[owner]);
