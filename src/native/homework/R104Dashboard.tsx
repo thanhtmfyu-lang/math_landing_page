@@ -81,7 +81,6 @@ export default function R104Dashboard({state,busy,onSelect,profileControl}:{stat
   };
   return <div className="r104-homework">
     <header className="r104-hw-heading"><p>Học tập <span aria-hidden="true">/</span> Bài tập về nhà</p><h1>Góc học tập của em<span>.</span></h1><p>Việc hôm nay, kết quả và những bước tiếp theo.</p></header>
-    <MyGrades onSelect={onSelect}/>
     <div className="r104-hw-workplane">
       <section className="r104-hw-today" aria-labelledby="r104-today-title">
         <ClassTestsSection lessons={state.lessons??[]} now={clock} busy={busy} onSelect={onSelect}/>
@@ -108,6 +107,8 @@ export default function R104Dashboard({state,busy,onSelect,profileControl}:{stat
         </section>
       </div>
     </div>
+    {/* 25/12: bảng điểm đứng sau việc hôm nay; trên điện thoại bảng dài từng đẩy bài cần làm xuống rất xa. */}
+    <MyGrades onSelect={onSelect}/>
     {/* 28/10 trang HS gọn: việc hôm nay + thi tháng đứng đầu; lớp, hồ sơ, bảng tin xuống dưới. */}
     <MyClass state={state} onSelect={onSelect} busy={busy}/>
     <div className="r104-hw-profile"><div>{profileControl}<span><strong>{state.fullName}</strong><small>{displayClassName(state)}</small><StudentSchool identity={state.fullName+'|'+state.className}/></span></div>{cohort&&<span className="r104-hw-cohort">Khối {cohort}</span>}</div>
