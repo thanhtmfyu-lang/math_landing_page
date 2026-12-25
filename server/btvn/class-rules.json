@@ -2,7 +2,7 @@
   "timezone": "Asia/Ho_Chi_Minh",
   "notes": [
     "Cặp T4-T5 mở sau T4; 2K10 Thứ 3, 6 hạn cùng thứ tuần sau theo hai giả định trong thiết kế đợt 24.",
-    "Anh Thành 28/10 22:44: bài giao ở ca thứ X của lớp/thầy nào thì hạn là ca thứ X tuần sau của chính lớp/thầy đó (2K9 9+/8+ bỏ hạn theo cặp buổi; 2K9 XPT T3→T3, T5→T5)."
+    "Lịch hạn cố định anh Thành 10–11/11 (thắng luật 28/10): 2K9 9+/8+ theo cặp buổi (bài cặp T2/T3 → hạn T4/T5; T4/T5 → T6/T7; T6/T7 → T2/T3 tuần sau); 2K9 XPT T2→T2 tuần sau, T3→T5 cùng tuần, T5→T3 tuần sau; lớp khác cùng thứ tuần sau."
   ],
   "classes": {
     "2K9 9+": {
@@ -22,27 +22,27 @@
         "type": "map",
         "days": {
           "1": {
-            "weekday": 1,
-            "weeks": 1
+            "weekday": 3,
+            "weeks": 0
           },
           "2": {
-            "weekday": 1,
-            "weeks": 1
+            "weekday": 3,
+            "weeks": 0
           },
           "3": {
-            "weekday": 3,
-            "weeks": 1
+            "weekday": 5,
+            "weeks": 0
           },
           "4": {
-            "weekday": 3,
-            "weeks": 1
+            "weekday": 5,
+            "weeks": 0
           },
           "5": {
-            "weekday": 5,
+            "weekday": 1,
             "weeks": 1
           },
           "6": {
-            "weekday": 5,
+            "weekday": 1,
             "weeks": 1
           }
         }
@@ -76,11 +76,11 @@
             "weeks": 1
           },
           "2": {
-            "weekday": 2,
-            "weeks": 1
+            "weekday": 4,
+            "weeks": 0
           },
           "4": {
-            "weekday": 4,
+            "weekday": 2,
             "weeks": 1
           }
         }
@@ -103,27 +103,27 @@
         "type": "map",
         "days": {
           "1": {
-            "weekday": 2,
-            "weeks": 1
+            "weekday": 4,
+            "weeks": 0
           },
           "2": {
-            "weekday": 2,
-            "weeks": 1
+            "weekday": 4,
+            "weeks": 0
           },
           "3": {
-            "weekday": 4,
-            "weeks": 1
+            "weekday": 6,
+            "weeks": 0
           },
           "4": {
-            "weekday": 4,
-            "weeks": 1
+            "weekday": 6,
+            "weeks": 0
           },
           "5": {
-            "weekday": 6,
+            "weekday": 2,
             "weeks": 1
           },
           "6": {
-            "weekday": 6,
+            "weekday": 2,
             "weeks": 1
           }
         }
