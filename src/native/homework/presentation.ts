@@ -22,13 +22,14 @@ const descriptiveTitle=(title:string)=>!!title&&!/^(?:đề|bài tập về nhà
 export function homeworkTitle(state:HomeworkState){
   const lesson=state.lessons?.find(l=>l.lessonCode===state.lessonCode);
   if(state.kind==='kiem-tra')return state.exam?.title??lesson?.title??'Đề kiểm tra';
-  if(state.kind==='kiem-tra-thang'||(lesson&&protectedMonthlyLesson(lesson)))return state.exam?.title??'Bài tập về nhà';
+  if(state.kind==='kiem-tra-thang'||(lesson&&protectedMonthlyLesson(lesson)))return state.exam?.title??(lesson?lessonHomeworkTitle(lesson):'Đề kiểm tra tháng');
   const title=cleanHomeworkTitle(state.exam?.title);
   return descriptiveTitle(title)?title:lesson?lessonHomeworkTitle(lesson):title||'Bài tập về nhà';
 }
 export function lessonHomeworkTitle(lesson:LessonMaterial){
   if(lesson.kind==='kiem-tra')return lesson.title?.trim()||lesson.homeworkTitle?.trim()||'Đề kiểm tra';
-  if(protectedMonthlyLesson(lesson))return lesson.homeworkTitle?.trim()||lesson.homeworkNote?.trim()||'Bài tập về nhà';
+  // 25/12: bài kiểm tra tháng/luyện đề đăng qua cổng không có homeworkTitle từng hiện nhầm là "Bài tập về nhà".
+  if(protectedMonthlyLesson(lesson))return lesson.homeworkTitle?.trim()||lesson.homeworkNote?.trim()||lesson.title?.trim()||'Đề kiểm tra tháng';
   const title=cleanHomeworkTitle(lesson.homeworkTitle),materialTitle=cleanHomeworkTitle(lesson.title);
   return descriptiveTitle(title)?title:descriptiveTitle(materialTitle)?materialTitle:cleanHomeworkTitle(lesson.homeworkNote)||'Bài tập về nhà';
 }
