@@ -114,8 +114,9 @@ function Dashboard({parentName,items,onAdd,onLogout,onExpired}:{parentName:strin
   {!items.length&&<p className="ph-note">Chưa có con nào đang học được ghép. <button className="ph-link" onClick={onAdd}>Ghép con</button></p>}
   {error&&<p className="ph-error" role="alert">{error}</p>}
   {!gradeQa&&childId&&!report&&!error&&<p className="ph-note" role="status">Đang tải số liệu của con…</p>}
-  {childId&&<MyGrades key={childId} parent childId={childId}/>}
+  {/* 25/12: tóm tắt (điểm danh, bài chưa nộp) đứng trước bảng điểm chi tiết. */}
   {report&&<Report r={report}/>}
+  {childId&&<MyGrades key={childId} parent childId={childId}/>}
  </>;
 }
 

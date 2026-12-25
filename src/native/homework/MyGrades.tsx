@@ -18,7 +18,7 @@ export default function MyGrades({report,parent=false,childId,onSelect}:{report?
  // Bấm tên bài chưa làm thì mở bài luôn; bài đã làm thì mở chi tiết ngay dưới tầm nhìn (trước đây khung chi tiết nằm cuối danh sách, HS tưởng bấm không ăn).
  const pick=(h:GradeHomework)=>{if(onSelect&&!h.attempts.length){onSelect(h.lessonCode);return;}setPicked(h.lessonCode);};
  return <section className="mtm-my-grades" aria-label={parent?'Điểm của con':'Điểm của em'}><h2>{parent?'Điểm của con':'Điểm của em'}</h2>
-  <p>Điểm BTVN lấy lượt cao nhất từ khi giao bài đến hiện tại. Em có thể làm lại để cải thiện.</p>
+  <p>Điểm BTVN lấy lượt cao nhất từ khi giao bài đến hiện tại. {parent?'Con':'Em'} có thể làm lại để cải thiện.</p>
   {!data&&!error&&<p role="status">Đang tải điểm…</p>}{error&&<p role="alert">{error} <button onClick={()=>setRetry(v=>v+1)}>Thử lại</button></p>}
   {data&&<><h3>Bài tập về nhà theo tuần</h3>{!groups.size&&<p>Chưa có bài được giao.</p>}
    {[...groups].map(([w,rows])=><div key={w}><h4>Tuần từ {w}</h4><div className="mtm-grades-scroll"><table><thead><tr><th>Bài</th><th>Ngày giao</th><th>Hạn</th><th>Điểm tốt nhất</th><th>Kết quả</th></tr></thead><tbody>{rows.map(h=><tr key={h.lessonCode}><td data-label="Bài"><button onClick={()=>pick(h)}>{h.title}</button></td><td data-label="Ngày giao">{day(h.assignedAt)}</td><td data-label="Hạn">{day(h.dueAt)}</td><td data-label="Điểm tốt nhất">{fmt(h.bestScore)}</td><td data-label="Kết quả" className={h.bestScore===null?'':h.bestScore>=7?'mtm-grade-pass':'mtm-grade-retry'}>{h.status}</td></tr>)}</tbody></table></div></div>)}
