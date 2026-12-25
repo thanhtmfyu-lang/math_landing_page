@@ -4,6 +4,7 @@ import {localStore} from './local-store';
 import {draftKey,type Draft} from './store';
 import type {PracticeExam,PracticeQuestion} from './data';
 import type {PracticeAttemptProps} from './attempt-types';
+import RemoteSolutionPdf from './RemoteSolutionPdf';
 import {readRemote,saveRemote,startRemote,submitRemote,remoteSolutionPdf,validateRemoteResult,hydrateRemoteReview,needsFreshRemote,type RemoteAttempt,type RemoteResult} from './server-attempt';
 
 /** Keys arrive only in the server receipt after submission. The capability is
@@ -28,5 +29,5 @@ export default function ServerExamAttempt({exam,previousExam,catalogUrl,onResult
   return r.answers;
  }
  if(restoring)return <p role="status">Đang xác nhận bài đã lưu với máy chủ…</p>;
- return <>{message&&<p role="status">{message}</p>}<PracticeAttempt {...attemptProps} exam={review?.exam??exam} previousExam={previousExam} catalogUrl={catalogUrl} kind="exam" onServerStart={begin} onServerSubmit={submit} serverScore={review?.score} deadlineAt={timing?.deadline} clockOffsetMs={timing?.clientReceivedAt!==undefined?timing.serverNow-timing.clientReceivedAt:0} renderSolutionExtra={q=><>{attemptProps?.renderSolutionExtra?.(q)}{review&&q.id===exam.questions[0]?.id&&!attemptProps?.questionReader?<button type="button" onClick={()=>{void remoteSolutionPdf(session.current!).then(url=>window.open(url,'_blank','noopener,noreferrer')).catch(e=>setMessage(e.message));}}>Mở PDF lời giải sau khi nộp</button>:null}</>}/></>;
+ return <>{message&&<p role="status">{message}</p>}<PracticeAttempt {...attemptProps} exam={review?.exam??exam} previousExam={previousExam} catalogUrl={catalogUrl} kind="exam" onServerStart={begin} onServerSubmit={submit} serverScore={review?.score} deadlineAt={timing?.deadline} clockOffsetMs={timing?.clientReceivedAt!==undefined?timing.serverNow-timing.clientReceivedAt:0} renderSolutionExtra={q=><>{attemptProps?.renderSolutionExtra?.(q)}{review&&!attemptProps?.questionReader&&/PDF đáp án/.test(q.solution??'')?<RemoteSolutionPdf open={()=>remoteSolutionPdf(session.current!)} label="Mở PDF lời giải"/>:null}</>} openSolutionPdf={review&&!attemptProps?.questionReader?()=>remoteSolutionPdf(session.current!):undefined}/></>;
 }
