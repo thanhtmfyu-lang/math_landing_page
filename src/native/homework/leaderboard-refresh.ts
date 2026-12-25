@@ -22,7 +22,9 @@ export async function requestLeaderboard<T>(url:string,init:RequestInit={}){
   if(!request){
     // Signal của một component không được huỷ request đang được component khác dùng.
     const {signal:_,...options}=init;
-    request=fetch(url,{...options,cache:'no-store',signal:AbortSignal.timeout(15_000)}).then(async response=>({ok:response.ok,status:response.status,data:response.ok?await response.json():null}));
+    // Máy chủ đôi khi trả 503 thoáng qua (vd. 25/12 /luyen-tap mất dải vinh danh): bảng công khai (GET) thử lại một lần sau 1,2 giây.
+    const once=()=>fetch(url,{...options,cache:'no-store',signal:AbortSignal.timeout(15_000)});
+    request=once().then(response=>response.status===503&&(options.method??'GET')==='GET'?new Promise<Response>(resolve=>setTimeout(resolve,1200)).then(once):response).then(async response=>({ok:response.ok,status:response.status,data:response.ok?await response.json():null}));
     inFlight.set(key,request);
     const current=request;
     void request.finally(()=>{if(inFlight.get(key)===current)inFlight.delete(key);}).catch(()=>{});

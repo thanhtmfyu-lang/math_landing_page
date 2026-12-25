@@ -51,7 +51,8 @@
   .cp-games-grid > details[open] { inset: 0; border-radius: 0; }
 }
 /* Cột trò chơi dính (sticky) tạo ngữ cảnh xếp lớp riêng: khi mở một trò phải nâng cả cột lên trên menu và hàng chọn lớp. */
-.cp-library-layout > .cp-games-panel { z-index: 41; }
+/* Chỉ cột dính (màn rộng) mới cần z-index 41; trên điện thoại cột nằm trong lưới nên z-index vẫn có hiệu lực và đè thanh liên hệ cố định (z 40). */
+@media (min-width: 1201px) { .cp-library-layout > .cp-games-panel { z-index: 41; } }
 .cp-library-layout > .cp-games-panel:has(.cp-games-grid > details[open]) { z-index: 1000; overflow: visible; }
 .cp-library-layout { grid-template-columns: 240px minmax(0, 1fr) 280px; }
 @media (max-width: 1200px) { .cp-library-layout { grid-template-columns: 240px minmax(0, 1fr); } }

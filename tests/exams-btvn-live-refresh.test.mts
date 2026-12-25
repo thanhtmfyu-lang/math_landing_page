@@ -37,6 +37,22 @@ try{
   releases.shift()!(response(2));releases.shift()!(response(3));assert.equal((await c).data?.value,2);assert.equal((await d).data?.value,3);
 }finally{globalThis.fetch=savedFetch;}
 
+// 503 thoáng qua ở bảng công khai: thử lại đúng một lần; POST (hạng của em) không tự gửi lại.
+{
+  const seen:string[]=[];let queue=[503,200];
+  globalThis.fetch=async(url:any,init:any)=>{seen.push((init?.method??'GET')+' '+url);const status=queue.shift()??503;return {ok:status===200,status,json:async()=>({value:7})} as any;};
+  try{
+    const r=await requestLeaderboard<{value:number}>('/api/xep-hang?retry=1');
+    assert.equal(r.status,200);assert.equal(r.data?.value,7);assert.equal(seen.length,2,'GET 503 được thử lại một lần.');
+    queue=[503,503];seen.length=0;
+    const twice=await requestLeaderboard<{value:number}>('/api/xep-hang?retry=2');
+    assert.equal(twice.status,503);assert.equal(seen.length,2,'Không thử lại quá một lần.');
+    queue=[503,200];seen.length=0;
+    const post=await requestLeaderboard('/api/xep-hang-cua-em',{method:'POST',body:'{}'});
+    assert.equal(post.status,503);assert.equal(seen.length,1,'POST không tự gửi lại.');
+  }finally{globalThis.fetch=savedFetch;}
+}
+
 // Chạy component thật qua runtime hook: bảng công khai và Hạng của em cùng đổi ngay sau nộp.
 const root=process.env.MTM_ROOT!,require=createRequire(join(root,'package.json'));
 const {buildSync}=require('esbuild'),React=require('react'),{renderToStaticMarkup}=require('react-dom/server');
