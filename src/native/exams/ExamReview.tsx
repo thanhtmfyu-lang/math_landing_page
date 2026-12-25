@@ -15,9 +15,10 @@ import './review-filters-v2.css';
 import ResultSpacedReviewTool from './ResultSpacedReviewTool';
 const DetailedSolution=lazy(()=>import('./DetailedSolution'));
 const SolutionPdf=lazy(()=>import('../admin/SolutionPdf'));
+import RemoteSolutionPdf from './RemoteSolutionPdf';
 const hasReviewableKey=(q:PracticeQuestion)=>q.kind==='mc'?['A','B','C','D'].includes(q.answer):q.kind==='tf'?Array.isArray(q.answer)&&q.answer.length===4&&q.answer.every(value=>typeof value==='boolean'):q.kind==='short'?Array.isArray(q.acceptedAnswers)&&q.acceptedAnswers.length>0&&q.acceptedAnswers.every(value=>typeof value==='string'&&!!value.trim()):false;
 
-export default function ExamReview({exam,draft,initialQuestionId,reviewRequestRevision=0,renderText,renderSolutionExtra,showSummary=true,advancedFilters=false}:{exam:PracticeExam;draft:Draft;initialQuestionId?:string;reviewRequestRevision?:number;showSummary?:boolean;advancedFilters?:boolean;renderText?:(text:string)=>ReactNode;renderSolutionExtra?:(q:PracticeQuestion)=>ReactNode}) {
+export default function ExamReview({exam,draft,initialQuestionId,reviewRequestRevision=0,renderText,renderSolutionExtra,openSolutionPdf,showSummary=true,advancedFilters=false}:{openSolutionPdf?:()=>Promise<string>;exam:PracticeExam;draft:Draft;initialQuestionId?:string;reviewRequestRevision?:number;showSummary?:boolean;advancedFilters?:boolean;renderText?:(text:string)=>ReactNode;renderSolutionExtra?:(q:PracticeQuestion)=>ReactNode}) {
   const requestIndex=initialQuestionId&&draft.submittedAt!==null&&validateDraft(draft,exam).ok?exam.questions.findIndex(q=>q.id===initialQuestionId):-1;
   const [filter,setFilter]=useState<'all'|'mistakes'|ReviewStatus>('all');
   const [section,setSection]=useState('all');
@@ -35,7 +36,7 @@ export default function ExamReview({exam,draft,initialQuestionId,reviewRequestRe
   const wrong=rows.filter(r=>r.status!=='correct'&&r.status!=='self').length,blank=rows.filter(r=>r.status==='unanswered').length;
   const allOpen=visible.length>0&&visible.every(r=>expanded.has(r.q.id));
   return <section className="ep-result-review" aria-label="Đối chiếu bài đã nộp">
-    {exam.id.startsWith('mtm-custom-')&&<Suspense fallback={<p>Đang mở công cụ lời giải…</p>}><SolutionPdf examId={exam.id} kind="questions"/><SolutionPdf examId={exam.id}/></Suspense>}
+    {exam.id.startsWith('mtm-custom-')&&<Suspense fallback={<p>Đang mở công cụ lời giải…</p>}><SolutionPdf examId={exam.id} kind="questions"/>{openSolutionPdf?<RemoteSolutionPdf open={openSolutionPdf}/>:<SolutionPdf examId={exam.id}/>}</Suspense>}
     {exam.mtmDocuments?.solutions&&<p><a href={exam.mtmDocuments.solutions.url} target="_blank" rel="noopener noreferrer">Tải đáp án và lời giải PDF theo mẫu MTM</a></p>}{exam.solutionInstructions&&<details><summary>Hướng dẫn lời giải</summary><MtmSourceContent segments={exam.solutionInstructions} assetBase="/practice-media/source-crops" label="Hướng dẫn giải" kind="solution"/></details>}
     {showSummary&&<ResultSummary exam={exam} draft={draft}/>}
     {advancedFilters&&<ResultSpacedReviewTool key={[draft.attemptId,exam.versionHash,exam.answerKeyVersion].join(':')} exam={exam} draft={draft} onReview={id=>{const row=rows.find(value=>value.q.id===id);if(!row)return;setFilter('all');setSection('all');setExpanded(prior=>new Set([...prior,id]));setFocusQuestion(row.index);}}/>}
